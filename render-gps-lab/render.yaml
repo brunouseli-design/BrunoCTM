@@ -1,0 +1,22 @@
+# Isolated GPS lab capacity only. No production resources or private data.
+services:
+  - type: worker
+    name: ctm-gps-laboratorio-separato
+    runtime: python
+    plan: 1c-2g
+    region: frankfurt
+    branch: ctm-gps-lab-isolated-20261206
+    rootDir: render-gps-lab
+    buildCommand: python -c "import ast; ast.parse(open('bootstrap.py').read())"
+    startCommand: python -u bootstrap.py
+    autoDeployTrigger: 'off'
+    numInstances: 1
+    disk:
+      name: ctm-gps-lab-data
+      mountPath: /var/data
+      sizeGB: 100
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: TZ
+        value: Europe/Rome
