@@ -65,7 +65,7 @@ header p{color:#b6cbd4;max-width:760px;margin:0}
   <div class="sectiontop"><div><h2 id="t-ora">Servizio ora</h2><p class="sub" id="oraSub">Lettura in corso…</p></div></div>
   <div class="kpis" id="oraKpi"></div>
   <div style="max-height:420px;overflow:auto"><table class="ora-tab"><thead><tr><th>Linea</th><th>Corse previste</th><th>Mezzi osservati</th><th>Corse osservate</th><th>Corse effettive</th></tr></thead><tbody id="oraRighe"></tbody></table></div>
-  <p class="ora-nota"><b>Corse previste</b>: programmate nello statico GTFS di oggi fra partenza e arrivo a quest'ora. <b>Mezzi osservati</b>: matricole con posizione GPS degli ultimi 2 minuti. <b>Corse osservate</b>: corse il cui codice è dichiarato dal feed dei mezzi (da 10 minuti prima della partenza a 20 dopo l'arrivo). <b>Corse effettive (nostro metodo)</b>: corse con un mezzo che sta davvero sul percorso misurato: le osservate il cui mezzo è entro 40 m dal percorso della corsa dichiarata, più le corse ricostruite, cioè un mezzo della linea senza codice corsa che sta sul percorso di una corsa prevista non osservata, in un punto coerente con l'orario (da 5 minuti di anticipo a 20 di ritardo). È una stima nostra, separata da ciò che dichiara il feed. Una corsa prevista senza riscontro non è per forza soppressa.<br>Sulla mappa, con il servizio ora aperto: <span style="color:#087c78">●</span> corsa osservata e mezzo sul percorso · <span style="color:#c0392b">●</span> corsa osservata ma mezzo fuori percorso · <span style="color:#e8a317">●</span> corsa ricostruita · <span style="color:#8a939d">●</span> mezzo senza corsa. Tocca una riga della tabella per aprire la linea.</p>
+  <p class="ora-nota"><b>Corse previste</b>: programmate nello statico GTFS di oggi fra partenza e arrivo a quest'ora. <b>Mezzi osservati</b>: matricole con posizione GPS degli ultimi 2 minuti. <b>Corse osservate</b>: corse previste il cui codice è dichiarato dal feed dei mezzi; i mezzi su corse fuori dal loro orario (in attesa di partire o in ritardo oltre l'arrivo programmato) sono indicati a parte. <b>Corse effettive (nostro metodo)</b>: corse previste con un mezzo che sta davvero sul percorso misurato: le osservate il cui mezzo è entro 40 m dal percorso della corsa dichiarata, più le corse ricostruite, cioè un mezzo della linea senza codice corsa che sta sul percorso di una corsa prevista non osservata, in un punto coerente con l'orario (da 5 minuti di anticipo a 20 di ritardo). È una stima nostra, separata da ciò che dichiara il feed. Una corsa prevista senza riscontro non è per forza soppressa.<br>Sulla mappa, con il servizio ora aperto: <span style="color:#087c78">●</span> corsa osservata e mezzo sul percorso · <span style="color:#c0392b">●</span> corsa osservata ma mezzo fuori percorso · <span style="color:#e8a317">●</span> corsa ricostruita · <span style="color:#8a939d">●</span> mezzo senza corsa. Tocca una riga della tabella per aprire la linea.</p>
 </section>
 <section class="kpis" id="kpis" aria-label="Indicatori"></section>
 
@@ -362,11 +362,13 @@ async function leggi() {
 function disegna() {
   const t = oss.ultima_lettura_s, linea = new Map(), riga = l => { if (!linea.has(l)) linea.set(l, {prev: 0, mezzi: 0, oss: new Set(), eff: new Set()}); return linea.get(l); };
   const lineaVar = new Map(prog.varianti.map(v => [v[0], v[1]]));
-  let prev = 0;
-  for (const [pid, s, e] of prog.corse) if (s <= t && e > t) { prev++; riga(lineaVar.get(pid)).prev++; }
+  let prev = 0; const inCorso = new Set();
+  prog.corse.forEach(([pid, s, e], i) => { if (s <= t && e > t) { prev++; inCorso.add(i); riga(lineaVar.get(pid)).prev++; } });
   const osservate = new Set(), effettive = new Set(); let ricostruite = 0, fuori = 0;
+  const altre = new Set();   // corse dichiarate o ricostruite fuori dal loro orario (in attesa di partire o oltre l'arrivo)
   for (const m of oss.mezzi || []) {
     if (m.linea) riga(m.linea).mezzi++;
+    if (m.corsa != null && !inCorso.has(m.corsa)) { if (m.stato === 'visto' || m.stato === 'ricostruito') altre.add(m.corsa); continue; }
     if (m.stato === 'visto') { osservate.add(m.corsa); riga(m.linea).oss.add(m.corsa); if (m.sul_percorso) { effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); } else fuori++; }
     if (m.stato === 'ricostruito') { ricostruite++; effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); }
   }
@@ -375,8 +377,8 @@ function disegna() {
   const pct = (a, b) => b ? ` <small>${Math.round(100 * a / b)}% delle previste</small>` : '';
   $('oraKpi').innerHTML = [
     ['Corse previste', fmt(prev), 'programmate fra partenza e arrivo adesso'],
-    ['Mezzi osservati', fmt(mezzi), `con posizione GPS degli ultimi 2 minuti · ${fmt((oss.mezzi || []).filter(m => m.stato === 'non_abbinato' || m.stato === 'senza_linea').length)} senza corsa abbinata`],
-    ['Corse osservate', fmt(osservate.size) + pct(osservate.size, prev), 'codice corsa dichiarato dal feed dei mezzi'],
+    ['Mezzi osservati', fmt(mezzi), `con posizione GPS degli ultimi 2 minuti · ${fmt((oss.mezzi || []).filter(m => m.stato === 'non_abbinato' || m.stato === 'senza_linea').length)} senza corsa abbinata · ${fmt(altre.size)} su corse fuori dal loro orario (in attesa di partire o in ritardo oltre l'arrivo)`],
+    ['Corse osservate', fmt(osservate.size) + pct(osservate.size, prev), 'fra le previste, codice corsa dichiarato dal feed dei mezzi'],
     ['Corse effettive · nostro metodo', fmt(effettive.size) + pct(effettive.size, prev), `mezzo sul percorso misurato: ${fmt(effettive.size - ricostruite)} osservate confermate + ${fmt(ricostruite)} ricostruite · ${fmt(fuori)} osservate con il mezzo fuori percorso`]
   ].map(([a, b, c], i) => `<div class="kpi"${i === 3 ? ' style="border-top:3px solid #e8a317"' : ''}><label>${a}</label><strong>${b}</strong><small>${c}</small></div>`).join('');
   $('oraRighe').innerHTML = [...linea.entries()].filter(([l]) => l).sort((a, b) => a[0].localeCompare(b[0], 'it', {numeric: true}))
