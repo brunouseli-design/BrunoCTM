@@ -295,6 +295,10 @@ class Gestore(SimpleHTTPRequestHandler):
 
     def log_message(self, *a): pass
 
+    def end_headers(self):
+        if not self.path.startswith('/api/'): self.send_header('Cache-Control', 'no-cache')   # pagina sempre aggiornata dopo un rilascio
+        super().end_headers()
+
     def json(self, obj, codice=200):
         dati = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode()
         self.send_response(codice)
