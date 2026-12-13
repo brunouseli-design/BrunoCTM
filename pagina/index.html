@@ -276,6 +276,7 @@ Promise.all(['mappa.json', 'percorsi.json', 'servizio.json', 'osservato.json'].m
   });
   setInterval(tick, 1000);
   if (LIVE) setInterval(aggiornaLive, 30000);
+  else if (location.protocol.startsWith('http') && !location.hostname.endsWith('claude.ai')) attendiDiretta(0);
   });
 }).catch(e => { $('scheda').innerHTML = `<div class="vuoto">Dati non caricati: ${esc(e.message || e)}</div>`; });
 
@@ -439,6 +440,19 @@ async function aggiornaLive() {
       const t = statoT.t; await carica(G.giorno); statoT.t = statoT.live ? servizioAdesso().t : t; aggiorna(); if (scelta.linea) disegna(false);
     }
   } catch (e) { console.warn('diretta', e); }
+}
+
+
+// il servizio appena avviato prepara il programma in circa un minuto: si riprova e si passa alla diretta appena pronto
+async function attendiDiretta(n) {
+  if (n > 18) return;
+  const prog = await fetch('api/programma', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!prog || !prog.corse) { setTimeout(() => attendiDiretta(n + 1), 10000); return; }
+  applicaProgrammaLive(prog); impostaOpzioniGiorni(); legenda();
+  $('rel').textContent = 'Bozza 3 · in diretta dai feed pubblici CTM · storico copiato da Render';
+  if (statoT.live) await carica(servizioAdesso().giorno);
+  if (scelta.linea) disegna(false);
+  setInterval(aggiornaLive, 30000);
 }
 
 // ---- grafici (SVG disegnato a mano)
