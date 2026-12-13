@@ -250,6 +250,8 @@ def ricostruisci(prog, oss, m, mz, ora):
                'corsa': None, 'stato': 'senza_linea' if not linea else 'non_abbinato', 'scarto_s': None}
         if x and corse[x[0]][1] - RIC['finestra_prima_s'] <= t <= corse[x[0]][2] + RIC['finestra_dopo_s']:
             rec.update(corsa=x[0], stato='visto'); viste_ora.add(x[0])
+            P = prog['_percorsi'].get(corse[x[0]][0])   # conferma: il mezzo sta sul percorso misurato della corsa dichiarata
+            rec['sul_percorso'] = bool(P and posizioni_sul_percorso(P, rec['lon'] * KX, rec['lat'] * KY, RIC['corridoio_m']))
         mezzi.append(rec)
     candidati = []
     for k, rec in enumerate(mezzi):

@@ -3,704 +3,387 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CTM SpA · Servizio e percorsi</title>
-<meta name="claude:search" content="Dashboard CTM Cagliari: contatori delle corse in esercizio adesso, progressivo della giornata confrontato con il programmato, linea per linea con orari, fermate esplicite sul percorso e lunghezze misurate con il GPS.">
+<title>CTM SpA · Linee e percorsi misurati</title>
+<meta name="claude:search" content="Dashboard delle linee bus CTM di Cagliari nello stile dell'osservatorio del servizio: le linee sono in fila come etichette; toccandone una si apre il percorso sulla mappa con le fermate in ordine, la lunghezza tratto per tratto e il grado di affidabilità di ogni misura. Indicatori in alto, scheda della linea a destra della mappa.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{color-scheme:light dark;--ink:light-dark(#172b3e,#e6eef3);--muted:light-dark(#5d7080,#93a7b4);--navy:#102e42;--teal:light-dark(#087c78,#3fb8b2);--mint:light-dark(#dff3ed,#123c38);--bg:light-dark(#f3f6f7,#0b1a24);--card:light-dark(#ffffff,#10222e);--line:light-dark(#dde5e9,#203543);--chip:light-dark(#e8f0f4,#1b3342);--chipink:light-dark(#214d65,#cfe3ee);--map:light-dark(#eef3f5,#0e1f2a);--V:#0b3d91;--C:#2f7de1;--S:#e8a317;--G:light-dark(#8a939d,#7f8a94);--prog:light-dark(#8aa0ae,#6f8796);--oss:light-dark(#087c78,#3fb8b2);--warn:light-dark(#9a5b00,#f0b24a)}
+:root{color-scheme:light dark;--ink:light-dark(#172b3e,#e6eef3);--muted:light-dark(#617484,#93a7b4);--navy:#102e42;--teal:light-dark(#087c78,#3fb8b2);--mint:light-dark(#dff3ed,#123c38);--bg:light-dark(#f3f6f7,#0b1a24);--card:light-dark(#ffffff,#10222e);--line:light-dark(#dde5e9,#203543);--chip:light-dark(#e8f0f4,#1b3342);--chipink:light-dark(#214d65,#cfe3ee);--map:light-dark(#eef3f5,#0e1f2a);--V:#0b3d91;--C:#2f7de1;--S:#e8a317;--G:light-dark(#8a939d,#7f8a94)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer}
-h1,h2,h3,h4{margin:0;letter-spacing:-.02em}
-.shell{max-width:1500px;margin:0 auto;padding:0 4.5% 40px}
-.num{font-variant-numeric:tabular-nums}
+h1,h2,h3{margin:0;letter-spacing:-.025em}
+.shell{max-width:1500px;margin:0 auto;padding:22px 4.5% 40px}
+.scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-
-header{background:var(--navy);color:#fff;padding:18px 4.5% 22px}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--navy);color:#fff;padding:22px 4.5% 28px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:.03em}
 .logo{border:1px solid #ffffff55;padding:5px 9px;border-radius:10px;font-size:20px}
 .brand small{display:block;color:#afc5d1;font-weight:450;letter-spacing:0}
 .rel{font-size:12px;color:#b6cbd4;border:1px solid #ffffff33;border-radius:7px;padding:6px 10px;background:#ffffff10}
-.titolo{display:flex;flex-wrap:nowrap!important;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap;margin-top:18px}
-header h1{max-width:900px;font-weight:600;font-size:clamp(24px,3.4vw,34px);line-height:1.15}
-header p{color:#b6cbd4;max-width:720px;margin:6px 0 0}
-.orologio{text-align:right}.orologio strong{display:block;font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.orologio span{color:#b6cbd4;font-size:13px}
-
-.barra{position:sticky;top:0;z-index:1000;background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 2px 8px #0000000d}
-.barra .in{max-width:1500px;margin:0 auto;padding:8px 4.5%;display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap}
-.barra nav{display:flex;gap:4px;flex-wrap:wrap}
-.barra nav a{color:var(--ink);text-decoration:none;font-size:14px;font-weight:600;padding:8px 10px;border-radius:7px}
-.barra nav a:hover,.barra nav a:focus-visible{background:var(--chip)}
-.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;font-size:13px;color:var(--muted)}
-.ctrl select,.ctrl input[type=range]{min-height:36px}
-.ctrl select{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:4px 8px}
-.ctrl input[type=range]{width:200px;accent-color:var(--teal)}
-.ctrl output{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;min-width:44px}
-.btn{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:6px 12px;min-height:36px;font-size:13px;font-weight:600}
-.btn[aria-pressed=true],.btn.attivo{background:var(--teal);border-color:var(--teal);color:#fff}
-
-section.blocco{margin-top:26px;scroll-margin-top:70px}
-.testa{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
-.testa h2{font-size:21px;font-weight:650}
-.eyebrow{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--teal);text-transform:uppercase}
-.sub{font-size:13px;color:var(--muted);margin:3px 0 0}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.kpi.forte{border-top:3px solid var(--teal);padding-top:12px}
-.kpi label{display:block;color:var(--muted);font-size:13px;font-weight:600}
-.kpi strong{font-size:30px;letter-spacing:-.03em;display:block;margin-top:2px;font-weight:650;font-variant-numeric:tabular-nums}
-.kpi strong i{font-style:normal;font-size:16px;color:var(--muted);font-weight:500}
-.kpi small{display:block;color:var(--muted);font-size:12px}
-.avviso{font-size:13px;border-left:4px solid var(--warn);background:var(--card);padding:8px 12px;border-radius:0 8px 8px 0;margin-top:10px;color:var(--ink)}
-.grafici{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
-@media(max-width:900px){.grafici{grid-template-columns:1fr}.titolo{flex-wrap:wrap!important}}
-.grafico h3{font-size:15px;font-weight:650}
-.grafico svg{width:100%;height:auto;display:block;margin-top:6px}
-.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
-.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:3px}
-
-.tabwrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th{position:sticky;top:0;background:var(--card);text-align:left;font-size:12px;color:var(--muted);font-weight:650;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-tbody tr[data-l]{cursor:pointer}
-tbody tr[data-l]:hover,tbody tr[data-l]:focus-visible{background:var(--chip);outline:none}
-tbody tr.sel{background:var(--mint)}
-.route{display:inline-flex;align-items:center;justify-content:center;min-width:46px;min-height:30px;background:var(--chip);color:var(--chipink);padding:2px 8px;border-radius:6px;font-weight:750;font-size:15px}
-.spark{display:flex;align-items:end;gap:1px;height:24px;width:120px}
-.spark b{flex:1;background:var(--prog);border-radius:1px 1px 0 0;min-height:1px}
-.spark b.ora{background:var(--teal)}
-.dim{color:var(--muted)}
-.filtri{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.filtro{padding:8px 10px;border:1px solid var(--line);background:var(--card);border-radius:7px;width:170px;min-height:38px}
-
-.vista{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:12px}
-@media(max-width:980px){.vista{grid-template-columns:minmax(0,1fr)}}
-#mappa{height:min(78vh,760px);min-height:440px;border-radius:10px;border:1px solid var(--line);background:var(--map)}
-.leaflet-container{background:var(--map);font:13px system-ui,sans-serif}
-.leaflet-tooltip.etichetta{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;padding:1px 5px;font-size:11px;font-weight:600}
-.leaflet-tooltip.etichetta::before{display:none}
-.pochi .leaflet-tooltip.etichetta{display:none}
-.numfer{background:#102e42;color:#fff;border-radius:50%;width:20px;height:20px;font-size:10px;font-weight:750;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
-.numfer.capo{background:#087c78;width:24px;height:24px;font-size:11px}
-.scheda{display:flex;flex-direction:column;gap:10px;max-height:min(78vh,760px);min-height:440px}
-.scheda h3{font-size:22px;display:flex;align-items:center;gap:10px}
-.schede{display:flex;gap:4px;border-bottom:1px solid var(--line)}
-.schede button{border:0;background:none;padding:8px 10px;font-size:14px;font-weight:650;color:var(--muted);border-bottom:3px solid transparent;min-height:40px}
-.schede button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--teal)}
-.pills{display:flex;flex-direction:column;gap:5px;max-height:170px;overflow:auto;flex:none}
-.pill{text-align:start;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 10px;min-height:40px;font-size:12px}
-.pill[aria-pressed=true]{border-color:var(--teal);background:var(--mint)}
-.pill b{display:block;font-size:13px}
-.metriche{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.metriche strong{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
-.metriche span{font-size:11px;color:var(--muted);line-height:1.25;display:block}
-.corpo{overflow:auto;flex:1;border-top:1px solid var(--line)}
-.fermate ol{list-style:none;margin:0;padding:0}
-.fermate li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;padding:5px 0;font-size:13px;align-items:start}
-.fermate li .p{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink);background:var(--card);margin-top:3px}
-.fermate li .t{grid-column:2/4;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);padding:1px 0 1px 22px;border-left:4px solid var(--line);margin-left:-21px}
-.fermate li button{all:unset;cursor:pointer}
-.km{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
-.tfer td,.tfer th{padding:6px 6px;font-size:12px}
-.tfer tr{cursor:pointer}.tfer tr:hover{background:var(--chip)}
-.stato{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;background:var(--chip);color:var(--chipink)}
-.stato.corso{background:var(--teal);color:#fff}.stato.fatta{background:var(--line);color:var(--muted)}
-.vuoto{color:var(--muted);padding:30px 10px;text-align:center}
-.legenda{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
-.legenda i{display:inline-block;width:14px;height:5px;border-radius:2px;margin-right:6px;vertical-align:2px}
-.note{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px;padding:6px 2px;font-size:12px;color:var(--muted)}
-.note strong{color:var(--ink);font-size:13px;display:block;margin-bottom:4px}
+header h1{font-weight:600;font-size:clamp(28px,4vw,38px);line-height:1.12;margin:26px 0 8px}
+header p{color:#b6cbd4;max-width:760px;margin:0}
+.occhiello{font-size:12px;font-weight:700;color:#a5dacf;margin-top:24px}
 </style>
-</head>
-<body>
 <header>
   <div class="top">
     <div class="brand"><span class="logo">CTM SpA<span style="color:#58d7b2">.</span></span><div>OSSERVATORIO SERVIZIO<small>Cagliari · rete urbana e suburbana</small></div></div>
-    <span class="rel" id="rel">Bozza 2 della nuova dashboard</span>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" id="btnOra" class="btnora" aria-expanded="false">● Servizio ora</button><span class="rel">Lunghezze: 35 giornate al 11 dicembre 2026 · servizio ora: feed pubblici CTM</span></div>
   </div>
-  <div class="titolo">
-    <div>
-      <h1>Il servizio adesso, la giornata e ogni linea fermata per fermata</h1>
-      <p>Corse in esercizio, progressivo della giornata confrontato con il programma e percorsi con fermate e lunghezze misurate con il GPS.</p>
-    </div>
-    <div class="orologio"><strong id="orologio">—</strong><span id="giornoTxt">—</span></div>
-  </div>
+  <div class="occhiello">Linee e percorsi misurati con il GPS dei bus</div>
+  <h1>Ogni linea, fermata per fermata, con la lunghezza misurata</h1>
+  <p>Tocca una linea per vedere il percorso sulla mappa, le fermate in ordine e quanto è lungo ogni tratto. I colori dicono quanto è affidabile ogni misura.</p>
 </header>
 
-<div class="barra"><div class="in">
-  <nav aria-label="Sezioni"><a href="#adesso">Adesso</a><a href="#giornata">Giornata</a><a href="#linee">Linea per linea</a><a href="#percorso">Percorso e fermate</a><a href="#rete">Rete misurata</a><a href="#note">Note</a></nav>
-  <div class="ctrl">
-    <label>Giornata <select id="selGiorno"></select></label>
-    <label>Ora <input type="range" id="selOra" min="10800" max="97200" step="60" aria-describedby="oraOut"></label><output id="oraOut">—</output>
-    <button type="button" class="btn" id="btnLive" aria-pressed="true">Adesso</button>
-  </div>
-</div></div>
-
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:20px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.kpi:first-child{border-top:3px solid var(--teal);padding-top:14px}
+.kpi label{display:block;color:var(--muted);font-size:13px;font-weight:600}
+.kpi strong{font-size:32px;letter-spacing:-.04em;display:block;margin-top:4px;font-weight:650;font-variant-numeric:tabular-nums}
+.kpi small{display:block;color:var(--muted);font-size:12px}
+</style>
 <main class="shell">
-<section class="blocco" id="adesso" aria-labelledby="t-adesso">
-  <div class="testa"><div><div class="eyebrow">Fotografia</div><h2 id="t-adesso">Le corse in questo momento</h2><p class="sub" id="adessoSub">—</p></div></div>
-  <div class="kpis" id="kpiAdesso"></div>
-  <div id="avvisoOss"></div>
+<style>
+.btnora{background:#58d7b2;color:#102e42;border:0;border-radius:8px;padding:10px 16px;font-weight:800;font-size:15px;min-height:44px}
+.btnora[aria-expanded=true]{background:#fff}
+#servizioOra{margin-bottom:20px}
+#servizioOra .kpi strong small{font-size:14px;color:var(--muted);font-weight:500;display:inline}
+.ora-tab{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+.ora-tab th{text-align:right;color:var(--muted);font-weight:650;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ora-tab th:first-child,.ora-tab td:first-child{text-align:left}
+.ora-tab td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.ora-tab tr{cursor:pointer}.ora-tab tbody tr:hover{background:var(--chip)}
+.ora-nota{font-size:12px;color:var(--muted);margin-top:10px}
+</style>
+<section id="servizioOra" class="panel" hidden aria-labelledby="t-ora">
+  <div class="sectiontop"><div><h2 id="t-ora">Servizio ora</h2><p class="sub" id="oraSub">Lettura in corso…</p></div></div>
+  <div class="kpis" id="oraKpi"></div>
+  <div style="max-height:420px;overflow:auto"><table class="ora-tab"><thead><tr><th>Linea</th><th>Corse previste</th><th>Mezzi osservati</th><th>Corse osservate</th><th>Corse effettive</th></tr></thead><tbody id="oraRighe"></tbody></table></div>
+  <p class="ora-nota"><b>Corse previste</b>: programmate nello statico GTFS di oggi fra partenza e arrivo a quest'ora. <b>Mezzi osservati</b>: matricole con posizione GPS degli ultimi 2 minuti. <b>Corse osservate</b>: corse il cui codice è dichiarato dal feed dei mezzi (da 10 minuti prima della partenza a 20 dopo l'arrivo). <b>Corse effettive (nostro metodo)</b>: corse con un mezzo che sta davvero sul percorso misurato: le osservate il cui mezzo è entro 40 m dal percorso della corsa dichiarata, più le corse ricostruite, cioè un mezzo della linea senza codice corsa che sta sul percorso di una corsa prevista non osservata, in un punto coerente con l'orario (da 5 minuti di anticipo a 20 di ritardo). È una stima nostra, separata da ciò che dichiara il feed. Una corsa prevista senza riscontro non è per forza soppressa.<br>Sulla mappa, con il servizio ora aperto: <span style="color:#087c78">●</span> corsa osservata e mezzo sul percorso · <span style="color:#c0392b">●</span> corsa osservata ma mezzo fuori percorso · <span style="color:#e8a317">●</span> corsa ricostruita · <span style="color:#8a939d">●</span> mezzo senza corsa. Tocca una riga della tabella per aprire la linea.</p>
 </section>
+<section class="kpis" id="kpis" aria-label="Indicatori"></section>
 
-<section class="blocco" id="giornata" aria-labelledby="t-giornata">
-  <div class="testa"><div><div class="eyebrow">Progressivo</div><h2 id="t-giornata">La giornata confrontata con il programma</h2><p class="sub" id="giornataSub">—</p></div></div>
-  <div class="kpis" id="kpiGiornata"></div>
-  <div class="grafici">
-    <div class="panel grafico"><h3>Corse in esercizio, minuto per minuto</h3><p class="sub">Programmate in corso e, fra queste, quelle avvistate nel GPS negli ultimi 3 minuti</p><div id="gEsercizio"></div>
-      <div class="leg"><span><i style="background:var(--prog)"></i>Programmate in corso</span><span><i style="background:var(--oss)"></i>Viste dal feed</span><span><i style="background:var(--S)"></i>Viste + ricostruite (solo in diretta)</span></div></div>
-    <div class="panel grafico"><h3>Progressivo delle corse</h3><p class="sub">Corse partite e concluse secondo il programma e corse avvistate almeno una volta</p><div id="gProgressivo"></div>
-      <div class="leg"><span><i style="background:var(--prog);opacity:.5"></i>Partite (programma)</span><span><i style="background:var(--prog)"></i>Concluse (programma)</span><span><i style="background:var(--oss)"></i>Avvistate nel GPS</span></div></div>
+<style>
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.sectiontop{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.sectiontop h2{font-size:20px;font-weight:650}
+.sub{font-size:13px;color:var(--muted);margin:3px 0 0}
+.filtro{padding:10px 12px;border:1px solid var(--line);background:var(--card);border-radius:7px;font-size:16px;width:200px;min-height:44px}
+.fila{display:flex;flex-wrap:wrap;gap:8px}
+.route{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:64px;min-height:52px;background:var(--chip);color:var(--chipink);padding:6px 9px 7px;border-radius:7px;font-weight:750;font-size:16px;border:2px solid transparent}
+.route .mini{display:flex;width:44px;height:5px;border-radius:3px;overflow:hidden;margin-top:5px;background:var(--line)}
+.route .mini span{display:block;height:100%}
+.route .kmlinea{font-size:11px;font-weight:500;margin-top:3px;font-variant-numeric:tabular-nums}
+.route[aria-pressed=true]{border-color:var(--teal);background:var(--mint)}
+.route:focus-visible,.pill:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.legenda{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:14px}
+.legenda i{display:inline-block;width:14px;height:5px;border-radius:2px;margin-right:6px;vertical-align:2px}
+</style>
+<section class="panel" aria-labelledby="t-linee">
+  <div class="sectiontop">
+    <div><h2 id="t-linee">Le linee</h2><p class="sub">Sotto ogni linea: la lunghezza per senso di marcia (andata e ritorno contati separatamente, strade comuni fra varianti contate una volta) e la barra che mostra la quota di tratti misurati (blu scuro), confermati (blu), stimati (ambra), ricostruiti dalla geometria (grigio).</p></div>
+    <input class="filtro" id="cerca" type="search" placeholder="Cerca una linea" aria-label="Cerca una linea">
   </div>
+  <div class="fila" id="fila"></div>
+  <div class="legenda" id="legenda"></div>
 </section>
 
-<section class="blocco" id="linee" aria-labelledby="t-linee">
-  <div class="testa"><div><div class="eyebrow">Confronto per linea</div><h2 id="t-linee">Linea per linea</h2><p class="sub">Tocca una riga per aprire percorso, fermate e corse della linea.</p></div>
-    <div class="filtri"><input class="filtro" id="cerca" type="search" placeholder="Cerca linea" aria-label="Cerca linea">
-      <button type="button" class="btn attivo" data-m="tutte">Tutte</button><button type="button" class="btn" data-m="ora">In esercizio ora</button><button type="button" class="btn" data-m="scarto">Scarto da verificare</button></div></div>
-  <div class="tabwrap" style="max-height:560px"><table><thead><tr>
-    <th>Linea</th><th>Servizio programmato</th><th>Fermate</th><th>In corso ora<br><span class="dim">prog. · viste · <span style="color:var(--warn)">ricostr.</span></span></th><th>Partenze<br>+30′</th><th>Profilo orario</th><th>Concluse<br><span class="dim">programma</span></th><th>Avvistate<br><span class="dim">fino a ora</span></th><th>Totale<br>giornata</th><th>km per<br>senso</th></tr></thead><tbody id="righe"></tbody></table></div>
+<style>
+.vista{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;margin-top:16px}
+@media(max-width:950px){.vista{grid-template-columns:minmax(0,1fr)}}
+#mappa{height:min(74vh,720px);min-height:420px;border-radius:10px;border:1px solid var(--line);background:var(--map)}
+.leaflet-container{background:var(--map);font:13px system-ui,sans-serif}
+.scheda{display:flex;flex-direction:column;gap:12px;max-height:min(74vh,720px);min-height:420px}
+.scheda h3{font-size:24px;display:flex;align-items:center;gap:10px}
+.scheda h3 .route{min-height:40px;min-width:56px;font-size:18px}
+.pills{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto;flex:none}
+.pill{text-align:start;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;min-height:44px;font-size:13px}
+.pill[aria-pressed=true]{border-color:var(--teal);background:var(--mint)}
+.pill b{display:block;font-size:14px}
+.metriche{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metriche strong{display:block;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.metriche span{font-size:12px;color:var(--muted)}
+.fermate{overflow:auto;border-top:1px solid var(--line);flex:1}
+.fermate ol{list-style:none;margin:0;padding:0}
+.fermate li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;padding:6px 0;font-size:13px;align-items:start}
+.fermate li .p{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink);background:var(--card);margin-top:3px}
+.fermate li .t{grid-column:2/4;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);padding:2px 0 2px 10px;border-left:4px solid var(--line);margin-left:-21px;padding-left:22px}
+.fermate li button{all:unset;cursor:pointer}
+.fermate .km{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+.vuoto{color:var(--muted);padding:30px 10px;text-align:center}
+</style>
+<section class="vista">
+  <div id="mappa" role="region" aria-label="Mappa del percorso"></div>
+  <aside class="panel scheda" id="scheda"><div class="vuoto">Tocca una linea qui sopra per aprire il percorso.</div></aside>
 </section>
 
-<section class="blocco" id="percorso" aria-labelledby="t-percorso">
-  <div class="testa"><div><div class="eyebrow">Percorso e fermate</div><h2 id="t-percorso">La linea sulla mappa</h2><p class="sub">Colori del percorso: quanto è affidabile la lunghezza di ogni tratto. Il pulsante «Fermate sulla mappa» numera tutte le fermate; avvicinando la mappa compaiono anche i nomi. Tocca una fermata per codice e prossimi passaggi.</p></div>
-    <div class="legenda" id="legenda"></div></div>
-  <div class="vista">
-    <div id="mappa" role="region" aria-label="Mappa del percorso"></div>
-    <aside class="panel scheda" id="scheda"><div class="vuoto">Scegli una linea nella tabella qui sopra.</div></aside>
-  </div>
-</section>
-
-<section class="blocco" id="rete" aria-labelledby="t-rete">
-  <div class="testa"><div><div class="eyebrow">Misure GPS</div><h2 id="t-rete">La rete misurata</h2><p class="sub">Lunghezze dal motore GPS indipendente e dalla ricostruzione logica, 35 giornate dal 7 novembre all'11 dicembre 2026.</p></div></div>
-  <div class="kpis" id="kpiRete"></div>
-</section>
-
-<section class="blocco" id="note" aria-labelledby="t-note">
-  <div class="testa"><h2 id="t-note">Come leggere i numeri</h2></div>
-  <div class="note">
-    <div><strong>Programma</strong>Corse attive nella giornata secondo lo statico GTFS della giornata (calendar e calendar_dates). Per le giornate future si usa l'ultimo statico disponibile e la pagina lo dichiara. La giornata di servizio va dalle 03:00 alle 03:00 del giorno dopo: le corse dopo mezzanotte appartengono alla giornata precedente.</div>
-    <div><strong>Avvistata non vuol dire effettuata</strong>Una corsa è «avvistata» se il suo identificativo compare almeno una volta nelle posizioni GPS dei mezzi, dentro la sua finestra oraria (da 30 minuti prima della partenza a 90 minuti dopo l'arrivo). Non è la prova che sia stata percorsa per intero: la copertura chilometro per chilometro è un controllo separato. Una corsa non avvistata non è una corsa soppressa: il mezzo può non trasmettere o trasmettere senza corsa abbinata.</div>
-    <div><strong>Corse ricostruite (solo in diretta)</strong>Un mezzo della linea senza codice corsa nel feed, o con un codice non in esercizio, viene abbinato a una corsa programmata in esercizio non vista quando la sua posizione sta entro 40 m dal percorso misurato della variante, in un punto dove l'orario programmato dista da adesso fra 5 minuti di anticipo e 20 di ritardo. Si abbina la coppia con lo scarto minore, un mezzo per corsa. È una stima nostra, non un dato del feed: i due numeri restano separati.</div>
-    <div><strong>Oltre l'ultima lettura</strong>I dati GPS sono copiati da Render fino all'ora indicata. Dopo quell'ora i contatori osservati mostrano «—»: dato non disponibile, non zero corse. I contatori del programma invece seguono l'orologio.</div>
-    <div><strong>Fermate</strong>Nomi, codici e posizioni da stops.txt dello statico. I minuti dal capolinea sono la mediana sulle corse della variante; i km progressivi sono quelli misurati o ricostruiti tratto per tratto. I passaggi alla fermata sono programmati, non osservati.</div>
-  </div>
+<style>
+.note{display:grid;grid-template-columns:1fr 1fr;gap:26px;padding:22px 4px;font-size:12px;color:var(--muted)}
+.note strong{color:var(--ink);font-size:13px;display:block;margin-bottom:5px}
+@media(max-width:700px){.note{grid-template-columns:1fr}}
+</style>
+<section class="note">
+  <div><strong>Da dove vengono i numeri</strong>Motore indipendente delle lunghezze (v15, approvato dal revisore l'11 dicembre 2026) sui GPS dei bus di 35 giornate, 7 novembre – 11 dicembre 2026, e ricostruzione logica v4 per i tratti non verificati. Ricostruzione in attesa di revisione (kit v17).</div>
+  <div><strong>Come si misura la rete</strong>Ogni strada percorsa da almeno una linea conta una volta: i due sensi di marcia e le carreggiate di uno stesso viale a meno di 20 m si uniscono. Con 10 m il totale sale a circa 293 km, con 30 m scende a circa 233 km. Contando separatamente i due sensi di marcia (direzioni a più di 60 gradi l'una dall'altra) la rete misura circa 388 km. La rete comprende tutte le 53 linee dello statico, incluse scolastiche, notturne ed espresse.</div>
+  <div><strong>Cosa non c'è ancora</strong>La pagina non carica fondi cartografici esterni: il percorso è disegnato sulle coordinate reali senza strade di sfondo. Il pulsante «Servizio ora» legge i feed pubblici CTM ogni 30 secondi attraverso il servizio separato su Render; attese e regolarità arriveranno nelle prossime bozze.</div>
 </section>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
-const $ = id => document.getElementById(id);
 const ORD = ['V', 'C', 'S', 'G'];
 const NOMI = {V: 'Misurato', C: 'Confermato', S: 'Stimato', G: 'Dalla geometria'};
 const FONTI = {P: 'passaggi GPS continui', T: 'tratto gemello misurato', 'C+G': 'traccia GPS confermata dalla shape', 'SC+G': 'forchetta GPS confermata dalla shape', 'S+G': 'segmenti GPS confermati dalla shape', 'P+G': 'passaggi GPS confermati dalla shape', C: 'traccia GPS', S: 'segmenti GPS', SC: 'forchetta GPS', G: 'shape tarata', R: "linea d'aria × tortuosità"};
 const css = getComputedStyle(document.documentElement);
 const col = g => css.getPropertyValue('--' + g).trim() || '#888';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const fmt = (v, d = 0) => { if (v == null || !isFinite(v)) return '–'; const [i, f] = Math.abs(v).toFixed(d).split('.'); return (v < 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? ',' + f : ''); };
-const hm = s => { if (s == null) return '—'; s = Math.round(s / 60); const h = Math.floor(s / 60), m = s % 60; return String(h % 24).padStart(2, '0') + ':' + String(m).padStart(2, '0'); };
+const fmt = (v, d = 0) => { if (v == null) return '–'; const [i, f] = Math.abs(v).toFixed(d).split('.'); return (v < 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? ',' + f : ''); };
 const slug = l => 'linea-' + l.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-const ordinaLinee = (a, b) => a.localeCompare(b, 'it', {numeric: true});
-const MESI = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
-const GG = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
-const dataLunga = d => { const [y, m, g] = d.split('-').map(Number); const w = new Date(Date.UTC(y, m - 1, g)).getUTCDay(); return `${GG[w]} ${g} ${MESI[m - 1]} ${y}`; };
 
 function decodifica(s) {
   const pts = []; let i = 0, la = 0, lo = 0;
   while (i < s.length) {
-    for (const k of [0, 1]) { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = (r & 1) ? ~(r >> 1) : (r >> 1); if (k === 0) la += d; else lo += d; }
+    for (const k of [0, 1]) {
+      let r = 0, sh = 0, b;
+      do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32);
+      const d = (r & 1) ? ~(r >> 1) : (r >> 1);
+      if (k === 0) la += d; else lo += d;
+    }
     pts.push([la / 1e5, lo / 1e5]);
   }
   return pts;
 }
-// ora di Roma: data di calendario e secondi dalla mezzanotte
-function adessoRoma() {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(new Date()).map(x => [x.type, x.value]));
-  return {data: `${p.year}-${p.month}-${p.day}`, s: +p.hour * 3600 + +p.minute * 60 + +p.second};
-}
-const giornoPrima = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
-// giornata di servizio: prima delle 03:00 vale la giornata precedente, con l'ora oltre le 24
-function servizioAdesso() { const a = adessoRoma(); return a.s < 3 * 3600 ? {giorno: giornoPrima(a.data), t: a.s + 86400} : {giorno: a.data, t: a.s}; }
 
-let LIVE = null, perSeq = new Map(), ossLive = null;
-let D, P, S, IDX, geo = [], lungh = new Map(), tratti = new Map(), statoT = {giorno: null, t: 0, live: true};
-let G = null;           // giornata caricata: {giorno, corse:[{v,s,e,o}], oss}
-const cacheOss = new Map();
-let modo = 'tutte', scelta = {linea: '', vi: null, tab: 'percorso', fermateMappa: false};
-
+let D, P, linee = new Map(), geo = [], scelta = {linea: '', perc: ''};
 const map = L.map('mappa', {preferCanvas: true, attributionControl: false, zoomSnap: 0.5});
 L.control.scale({imperial: false, position: 'bottomleft'}).addTo(map);
 const rend = L.canvas({padding: 0.3, tolerance: 6});
 map.setView([39.235, 9.12], 12);
-const zoomEtichette = () => document.getElementById('mappa').classList.toggle('pochi', map.getZoom() < 14.5);
-map.on('zoomend', zoomEtichette); zoomEtichette();
-const sfondo = L.layerGroup().addTo(map), strato = L.layerGroup().addTo(map), etichette = L.layerGroup().addTo(map);
+let sfondo = L.layerGroup().addTo(map), strato = L.layerGroup().addTo(map), mezzi = L.layerGroup().addTo(map), ultimiMezzi = [];
+const COLM = {visto: '#087c78', ricostruito: '#e8a317', non_abbinato: '#8a939d', senza_linea: '#8a939d'};
+window.__mezzi = lista => { ultimiMezzi = lista; mezzi.clearLayers();
+  for (const m of lista.filter(m => !scelta.linea || m.linea === scelta.linea)) {
+    const stato = m.stato === 'visto' ? (m.sul_percorso ? 'corsa osservata, mezzo sul percorso' : 'corsa osservata, mezzo fuori percorso') : m.stato === 'ricostruito' ? 'corsa ricostruita con il nostro metodo' : 'nessuna corsa abbinata';
+    L.circleMarker([m.lat, m.lon], {renderer: rend, radius: scelta.linea ? 9 : 5, weight: 2, color: '#fff', fillColor: m.stato === 'visto' && !m.sul_percorso ? '#c0392b' : COLM[m.stato], fillOpacity: 1})
+      .bindTooltip(`Mezzo ${esc(m.id)}${m.linea ? ' · linea ' + esc(m.linea) : ''}<br>${stato}${m.scarto_s != null ? `<br>scarto dall'orario ${Math.round(m.scarto_s / 60)} min` : ''}`, {direction: 'top'}).addTo(mezzi);
+  } };
 
-Promise.all(['mappa.json', 'percorsi.json', 'servizio.json', 'osservato.json'].map(f => fetch(f).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return r.json(); })))
-.then(([d, p, s, idx]) => {
-  D = d; P = p; S = s; IDX = idx;
+Promise.all([fetch('mappa.json').then(r => r.json()), fetch('percorsi.json').then(r => r.json())]).then(([d, p]) => {
+  D = d; P = p;
   geo = D.geom.map(decodifica);
-  for (const x of P) lungh.set(x.percorso, x.lunghezza_ricostruita_m);
-  for (const t of D.tratti) { if (!tratti.has(t[1])) tratti.set(t[1], []); tratti.get(t[1]).push(t); }
-  for (const tt of tratti.values()) tt.sort((a, b) => a[2] - b[2]);
-  // varianti del programma, con tratti e lunghezza quando la variante e' nel catalogo del motore
-  // abbinamento per identificativo; in mancanza (catalogo di laboratorio, es. NN e 1L) per linea e sequenza di fermate
-  perSeq.clear();
-  for (const [p8, tt] of tratti) perSeq.set(tt[0][0] + '|' + [tt[0][3], ...tt.map(t => t[4])].join('>'), tt);
-  S.V = S.varianti.map(([pid, linea, dir, verso, fermate, min]) => {
-    const tt = tratti.get(pid.slice(0, 8)) || perSeq.get(linea + '|' + fermate.join('>')) || null;
-    const m = lungh.get(pid) ?? (tt ? tt.reduce((a, t) => a + (t[6] || 0), 0) : null);
-    return {pid, linea, dir, verso, fermate, min, tt, m};
-  });
-  // km per senso di marcia delle linee, dalle geometrie dei tratti
-  S.kmSenso = new Map();
-  const perLinea = new Map();
-  for (const t of D.tratti) { if (!perLinea.has(t[0])) perLinea.set(t[0], new Set()); perLinea.get(t[0]).add(t[9]); }
-  for (const [l, gs] of perLinea) S.kmSenso.set(l, lunghezzaKm(gs, 20, true));
-  $('rel').textContent = `Bozza 2 · programma da statico GTFS · GPS copiato da Render il ${new Date(IDX.generato).toLocaleString('it-IT', {timeZone: 'Europe/Rome', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})}`;
-  return fetch('api/programma', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null).then(prog => {
-  if (prog && prog.corse) applicaProgrammaLive(prog);
-  if (LIVE) $('rel').textContent = 'Bozza 3 · in diretta dai feed pubblici CTM · storico copiato da Render';
-  impostaGiorni(); kpiRete(); legenda(); reteGrigia();
+  for (const t of D.tratti) {
+    if (!linee.has(t[0])) linee.set(t[0], {nome: t[0], perc: new Map(), n: {V: 0, C: 0, S: 0, G: 0}, tot: 0});
+    const L_ = linee.get(t[0]);
+    L_.n[t[5]]++; L_.tot++;
+    if (!L_.perc.has(t[1])) L_.perc.set(t[1], []);
+    L_.perc.get(t[1]).push(t);
+  }
+  for (const l of linee.values()) {
+    for (const tt of l.perc.values()) tt.sort((a, b) => a[2] - b[2]);
+    const gs = new Set(); for (const tt of l.perc.values()) for (const t of tt) gs.add(t[9]);
+    l.kmSenso = lunghezzaKm(gs, 20, true);
+  }
+  kpi(); fila(); reteGrigia();
   const h = location.hash.slice(1);
-  statoT = {...servizioAdesso(), live: true};
-  if (!S.giornate[statoT.giorno]) { statoT.giorno = Object.keys(S.giornate).filter(g => g <= statoT.giorno).pop() || Object.keys(S.giornate)[0]; }
-  carica(statoT.giorno).then(() => {
-    const l = [...new Set(S.V.map(v => v.linea))].find(l => slug(l) === h);
-    if (l) apri(l, false); else map.fitBounds(L.latLngBounds(Object.values(S.fermate).map(f => [f[0], f[1]])), {padding: [10, 10]});
-  });
-  setInterval(tick, 1000);
-  if (LIVE) setInterval(aggiornaLive, 30000);
-  else if (location.protocol.startsWith('http') && !location.hostname.endsWith('claude.ai')) attendiDiretta(0);
-  });
-}).catch(e => { $('scheda').innerHTML = `<div class="vuoto">Dati non caricati: ${esc(e.message || e)}</div>`; });
+  const da = [...linee.keys()].find(l => slug(l) === h);
+  if (da) apri(da); else map.fitBounds(L.latLngBounds(Object.values(D.fermate).map(f => [f[0], f[1]])), {padding: [10, 10]});
+}).catch(e => { document.getElementById('scheda').innerHTML = `<div class="vuoto">Dati non caricati: ${esc(e)}</div>`; });
 
-function impostaOpzioniGiorni() {
-  const oss = new Set(IDX.giornate.map(x => x.giornata));
-  $('selGiorno').innerHTML = Object.keys(S.giornate).sort().map(g => `<option value="${g}">${dataLunga(g)}${S.giornate[g].live ? ' · IN DIRETTA' : oss.has(g) ? ' · GPS' : ''}${S.giornate[g].proiettato ? ' · programma proiettato' : ''}</option>`).join('');
-  if (G) $('selGiorno').value = G.giorno;
-}
-function impostaGiorni() {
-  impostaOpzioniGiorni();
-  $('selGiorno').addEventListener('change', e => { statoT.live = false; carica(e.target.value).then(() => { statoT.t = Math.min(statoT.t, G.fine); aggiorna(); }); });
-  $('selOra').addEventListener('input', e => { statoT.live = false; statoT.t = +e.target.value; aggiorna(); });
-  $('btnLive').addEventListener('click', () => { const a = servizioAdesso(); statoT.live = true; statoT.t = a.t; const g = S.giornate[a.giorno] ? a.giorno : statoT.giorno; carica(g).then(aggiorna); });
+function kpi() {
+  const n = {V: 0, C: 0, S: 0, G: 0}; let km = 0;
+  for (const t of D.tratti) { n[t[5]]++; km += (t[6] || 0) / 1000; }
+  const tot = D.tratti.length;
+  const reteSenso = reteKm(20, true), sommaLinee = [...linee.values()].reduce((a, l) => a + l.kmSenso, 0);
+  const k = [
+    ['Misurato o confermato', fmt(100 * (n.V + n.C) / tot, 1) + '%', `${fmt(n.V + n.C)} tratti su ${fmt(tot)}`],
+    ['Linee', fmt(linee.size), `${fmt(P.length)} percorsi`],
+    ['Tratti fra fermate', fmt(tot), `${fmt(n.V)} misurati con il GPS`],
+    ['Somma di tutte le varianti', fmt(km, 0) + ' km', `${fmt(P.length)} varianti, una corsa ciascuna: non è la lunghezza delle linee`],
+    ['Rete servita', fmt(reteKm(20), 0) + ' km', 'strade percorse da almeno una linea, i due sensi contati una volta'],
+    ['Rete per senso di marcia', fmt(reteSenso, 0) + ' km', 'andata e ritorno contati separatamente; confrontabile con i 434 km dichiarati nel 2023'],
+    ['Somma delle linee', fmt(sommaLinee, 0) + ' km', `somma dei km sotto ogni linea: le strade comuni contano una volta per ogni linea che le percorre; in media ${fmt(sommaLinee / reteSenso, 1)} linee per km di rete`]];
+  document.getElementById('kpis').innerHTML = k.map(([a, b, c]) => `<div class="kpi"><label>${a}</label><strong>${b}</strong><small>${c}</small></div>`).join('');
+  document.getElementById('legenda').innerHTML = ORD.map(g => `<span><i style="background:${col(g)}"></i>${NOMI[g]}</span>`).join('');
 }
 
-async function carica(giorno) {
-  statoT.giorno = giorno;
-  const info = S.giornate[giorno], prog = S.programmi[info.programma];
-  let oss = null;
-  if (info.live) {
-    ossLive = await fetch('api/osservato', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
-    if (info.copia && IDX.giornate.some(x => x.giornata === giorno) && !cacheOss.has(giorno)) cacheOss.set(giorno, await fetch(`oss_${giorno}.json`).then(r => r.ok ? r.json() : null).catch(() => null));
-    oss = unisciOsservato(info, ossLive, cacheOss.get(giorno));
-  } else if (IDX.giornate.some(x => x.giornata === giorno)) {
-    if (!cacheOss.has(giorno)) cacheOss.set(giorno, await fetch(`oss_${giorno}.json`).then(r => r.ok ? r.json() : null).catch(() => null));
-    oss = cacheOss.get(giorno);
-  }
-  const corse = prog.map(([vi, s, e]) => ({vi, v: S.V[vi], s, e, o: null}));
-  if (oss) for (const [i, f, l, n] of oss.corse) if (corse[i]) corse[i].o = {f, l, n};
-  if (oss && oss.ricostruite) for (const [i, f, l, n] of oss.ricostruite) if (corse[i]) corse[i].r = {f, l, n};
-  const inizio = corse.length ? Math.min(...corse.map(c => c.s)) : 4 * 3600, fine = corse.length ? Math.max(...corse.map(c => c.e)) : 27 * 3600;
-  G = {giorno, info, corse, oss, inizio, fine, ultima: oss ? oss.ultima_lettura_s : null, live: !!info.live};
-  // per linea
-  G.linee = new Map();
-  for (const c of corse) { const l = c.v.linea; if (!G.linee.has(l)) G.linee.set(l, []); G.linee.get(l).push(c); }
-  $('selGiorno').value = giorno;
-  $('selOra').min = Math.floor(Math.min(inizio, 3 * 3600) / 60) * 60; $('selOra').max = Math.ceil(Math.max(fine, 27 * 3600) / 60) * 60;
-  disegnaGrafici();
-  if (scelta.linea && !G.linee.has(scelta.linea)) scelta.linea = '';
-  aggiorna();
-}
+// Lunghezza della rete: ogni geometria campionata ogni 5 m; un punto conta solo se nessun punto gia' contato
+// di altre geometrie sta entro la tolleranza (20 m: unisce i due sensi della stessa strada e i viali a doppia carreggiata).
+function reteKm(tol, perSenso) { return lunghezzaKm([...new Set(D.tratti.map(t => t[9]))], tol, perSenso); }
 
-function tick() {
-  const a = adessoRoma();
-  $('orologio').textContent = hm(a.s) + ':' + String(a.s % 60).padStart(2, '0');
-  if (!G || !statoT.live) return;
-  const sv = servizioAdesso();
-  if (sv.giorno !== statoT.giorno && S.giornate[sv.giorno]) { carica(sv.giorno); return; }
-  if (Math.floor(sv.t / 30) !== Math.floor(statoT.t / 30)) { statoT.t = sv.t; aggiorna(); }
-}
-
-// osservato disponibile all'istante t?
-const ossDisp = t => G.oss && G.ultima != null && t <= G.ultima + 120;
-const visibile = (c, t) => c.o && c.o.f <= t && c.o.l >= t - 180;
-const ricVisibile = (c, t) => c.r && c.r.f <= t && c.r.l >= t - 180;
-
-function conteggi(cs, t) {
-  const r = {tot: cs.length, inCorso: 0, partite: 0, concluse: 0, prossime: 0, kmProg: 0, kmTot: 0, avvTot: 0, avvOra: 0, avvFuori: 0, avvConcluse: 0, kmConclAvv: 0, ricOra: 0, ricTot: 0, ricConcluse: 0};
-  for (const c of cs) {
-    const km = (c.v.m || 0) / 1000; r.kmTot += km;
-    if (c.s <= t) { r.partite++; if (c.e > t) r.inCorso++; else { r.concluse++; r.kmProg += km; } }
-    else if (c.s <= t + 1800) r.prossime++;
-    if (c.o && c.o.f <= t) { r.avvTot++; if (c.e <= t) r.avvConcluse++; }
-    if (visibile(c, t)) { if (c.s <= t && c.e > t) r.avvOra++; else r.avvFuori++; }
-    else if (ricVisibile(c, t) && c.s <= t && c.e > t) r.ricOra++;
-    if (c.r && c.r.f <= t && !(c.o && c.o.f <= t)) { r.ricTot++; if (c.e <= t) r.ricConcluse++; }
-  }
-  return r;
-}
-
-function aggiorna() {
-  if (!G) return;
-  const t = statoT.t;
-  $('selOra').value = t; $('oraOut').textContent = hm(t) + (t >= 86400 ? ' (+1)' : '');
-  $('btnLive').setAttribute('aria-pressed', statoT.live);
-  $('giornoTxt').textContent = 'Giornata di servizio · ' + dataLunga(G.giorno);
-  const r = conteggi(G.corse, t), od = ossDisp(t), osT = x => od ? fmt(x) : '—';
-  const lineeOra = new Set(G.corse.filter(c => c.s <= t && c.e > t).map(c => c.v.linea)).size;
-  const lineeAvv = od ? new Set(G.corse.filter(c => visibile(c, t) && c.s <= t && c.e > t).map(c => c.v.linea)).size : null;
-  $('adessoSub').textContent = `${statoT.live ? 'Adesso' : 'Alle ' + hm(t)} · ${dataLunga(G.giorno)}${G.info.proiettato ? ' · programma proiettato dallo statico del ' + G.info.statico : ''}`;
-  $('kpiAdesso').innerHTML = [
-    ['Corse in esercizio', fmt(r.inCorso), 'programmate fra partenza e arrivo a quest\'ora', true],
-    ...(G.live && od ? [['Viste dal feed', fmt(r.avvOra), `il feed dichiara il codice della corsa · ${r.inCorso ? fmt(100 * r.avvOra / r.inCorso) : 0}% delle programmate`],
-      ['Ricostruite da noi', fmt(r.ricOra), 'mezzo della linea sul percorso misurato, coerente con l\'orario, senza codice corsa nel feed'],
-      ['Coperte', fmt(r.avvOra + r.ricOra), `viste o ricostruite · ${r.inCorso ? fmt(100 * (r.avvOra + r.ricOra) / r.inCorso) : 0}% delle programmate in corso · ${fmt(r.inCorso - r.avvOra - r.ricOra)} senza riscontro`]] : []),
-    ...(G.live && od ? [] : [['In esercizio e avvistate', osT(r.avvOra), od ? `${r.inCorso ? fmt(100 * r.avvOra / r.inCorso) + '% delle corse in esercizio, nel GPS negli ultimi 3 minuti' : 'nessuna corsa programmata in corso'} · altre ${fmt(r.avvFuori)} avvistate fuori orario (anticipo o ritardo)` : (G.oss ? 'dati GPS fino alle ' + hm(G.ultima) : 'GPS non copiato per questa giornata')]]),
-    ['Linee in servizio', fmt(lineeOra), lineeAvv == null ? 'con almeno una corsa programmata in corso' : `programmate · ${fmt(lineeAvv)} con corse avvistate`],
-    ['Partenze nei prossimi 30′', fmt(r.prossime), 'dal programma della giornata'],
-    ['Corse ancora da partire', fmt(r.tot - r.partite), `su ${fmt(r.tot)} della giornata`],
-    ...(G.live && G.oss && G.oss.mezzi_ora != null && statoT.live ? [['Mezzi con GPS adesso', fmt(G.oss.mezzi_ora), 'matricole distinte con posizione degli ultimi 2 minuti']] : [])
-  ].map(kpiHtml).join('');
-  $('avvisoOss').innerHTML = G.live && G.oss ? `<div class="avviso" style="border-left-color:var(--teal)"><b>In diretta.</b> Posizioni GPS lette dai feed pubblici CTM ogni 30 secondi · ultima lettura alle <b>${hm(G.oss.ultima_lettura_s)}</b>${G.oss.mezzi_ora != null ? ` · <b>${fmt(G.oss.mezzi_ora)}</b> mezzi con posizione fresca` : ''}. ${G.oss.nota}</div>`
-    : G.oss && !od ? `<div class="avviso">I dati GPS di questa giornata sono stati copiati fino alle <b>${hm(G.ultima)}</b>: dopo quell'ora i contatori osservati mostrano «—», non zero. Il programma segue l'orologio. <button type="button" class="btn" id="vaiUltima">Mostra la situazione alle ${hm(G.ultima)}</button></div>`
-    : !G.oss ? `<div class="avviso">Per questa giornata c'è solo il programma: le posizioni GPS non sono state copiate.</div>` : '';
-  if ($('vaiUltima')) $('vaiUltima').onclick = () => { statoT.live = false; statoT.t = G.ultima; aggiorna(); };
-  const scarto = r.concluse - r.avvConcluse - (G.live ? r.ricConcluse : 0);
-  $('giornataSub').textContent = `Situazione alle ${hm(t)} · ${fmt(r.tot)} corse programmate nella giornata, dalle ${hm(G.inizio)} alle ${hm(G.fine)}`;
-  $('kpiGiornata').innerHTML = [
-    ['Partite secondo il programma', fmt(r.partite), r.tot ? `${fmt(100 * r.partite / r.tot, 1)}% della giornata` : 'nessuna corsa programmata', true],
-    ['Concluse secondo il programma', fmt(r.concluse), `arrivo programmato entro le ${hm(t)}`],
-    ['Avvistate almeno una volta', osT(r.avvTot), od ? `corse distinte nel GPS · ${fmt(r.avvConcluse)} fra le concluse` : 'dato non disponibile a quest\'ora'],
-    ...(G.live && od ? [['Ricostruite, mai viste dal feed', fmt(r.ricTot), `corse ritrovate con il metodo dei percorsi · ${fmt(r.ricConcluse)} fra le concluse`]] : []),
-    [G.live ? 'Concluse senza riscontro' : 'Concluse non avvistate', od ? fmt(scarto) : '—', od ? `${fmt(100 * scarto / Math.max(1, r.concluse), 1)}% delle concluse · da verificare, non soppresse` : 'dato non disponibile a quest\'ora'],
-    ['Km programmati conclusi', fmt(r.kmProg, 0), `su ${fmt(r.kmTot, 0)} km della giornata · lunghezze misurate delle varianti`],
-    ['Totale della giornata', fmt(r.tot), 'incluse le corse dopo mezzanotte']
-  ].map(kpiHtml).join('');
-  cursoreGrafici(t);
-  righe();
-  if (scelta.linea) scheda();
-}
-function kpiHtml([a, b, c, forte]) { return `<div class="kpi${forte ? ' forte' : ''}"><label>${a}</label><strong>${b}</strong><small>${c}</small></div>`; }
-
-
-// ---- diretta: programma e osservato dal servizio, quando la pagina e' servita da Render
-function applicaProgrammaLive(prog) {
-  LIVE = prog;
-  const perPid = new Map(S.V.map((v, i) => [v.pid, i]));
-  for (const [id, f] of Object.entries(prog.fermate)) if (!S.fermate[id]) S.fermate[id] = f;
-  for (const [pid, linea, dir, verso, fermate, min] of prog.varianti) {
-    if (perPid.has(pid)) continue;
-    const tt = tratti.get(pid.slice(0, 8)) || perSeq.get(linea + '|' + fermate.join('>')) || null;
-    S.V.push({pid, linea, dir, verso, fermate, min, tt, m: lungh.get(pid) ?? (tt ? tt.reduce((a, t) => a + (t[6] || 0), 0) : null)});
-    perPid.set(pid, S.V.length - 1);
-  }
-  S.programmi.live = prog.corse.map(([pid, s, e]) => [perPid.get(pid), s, e]);
-  const prima = S.giornate[prog.giornata];
-  S.giornate[prog.giornata] = {programma: 'live', statico: 'in diretta', proiettato: false, corse: prog.corse.length, live: true, copia: prima && !prima.live ? prima.programma : (prima && prima.copia) || null};
-  if (!IDX.giornate.some(x => x.giornata === prog.giornata) && !(prima && prima.copia)) IDX.giornate.push({giornata: prog.giornata, live: true});
-  else if (!IDX.giornate.some(x => x.giornata === prog.giornata)) IDX.giornate.push({giornata: prog.giornata, live: true});
-}
-// unisce la copia GPS gia' archiviata (fino all'ultima copia) con la diretta (dall'avvio del servizio)
-function unisciOsservato(info, live, copia) {
-  if (!live && !copia) return null;
-  const chiave = (vi, s, e) => S.V[vi].pid + '|' + s + '|' + e;
-  const progL = S.programmi.live, perChiave = new Map(progL.map(([vi, s, e], i) => [chiave(vi, s, e), i]));
-  const acc = new Map();
-  const aggiungi = (i, f, l, n) => { const r = acc.get(i); if (!r) acc.set(i, [i, f, l, n]); else { r[1] = Math.min(r[1], f); r[2] = Math.max(r[2], l); r[3] += n; } };
-  let finoCopia = null;
-  if (copia && info.copia) {
-    const progC = S.programmi[info.copia];
-    for (const [i, f, l, n] of copia.corse) { const c = progC[i]; if (!c) continue; const j = perChiave.get(chiave(...c)); if (j != null) aggiungi(j, f, l, n); }
-    finoCopia = copia.ultima_lettura_s;
-  }
-  if (live) for (const [i, f, l, n] of live.corse) aggiungi(i, f, l, n);
-  const ric = live && live.ricostruite ? live.ricostruite.map(([i, f, l, n]) => [i, f, l, n]) : [];
-  const ultima = Math.max(live && live.ultima_lettura_s != null ? live.ultima_lettura_s : -1, finoCopia ?? -1);
-  const avvio = live ? live.avvio_s : null;
-  let nota = '';
-  if (finoCopia != null && avvio != null && avvio - finoCopia > 300) nota = `Fra le ${hm(finoCopia)} (ultima copia dall'archivio) e le ${hm(avvio)} (avvio della diretta) le posizioni non sono state lette: gli avvistamenti di quell'intervallo mancano, non sono corse soppresse.`;
-  else if (finoCopia == null && avvio != null && avvio > (G ? G.inizio : 0)) nota = `La diretta è partita alle ${hm(avvio)}: prima di quell'ora gli avvistamenti mancano, non sono corse soppresse.`;
-  return {corse: [...acc.values()], ricostruite: ric, mezzi: live ? live.mezzi || [] : [], metodo: live ? live.metodo : null, ultima_lettura_s: ultima < 0 ? null : ultima, mezzi_ora: live ? live.mezzi_ora : null, nota};
-}
-async function aggiornaLive() {
-  try {
-    const sv = servizioAdesso();
-    if (sv.giorno !== LIVE.giornata) {
-      const prog = await fetch('api/programma', {cache: 'no-store'}).then(r => r.ok ? r.json() : null);
-      if (prog && prog.giornata !== LIVE.giornata) { applicaProgrammaLive(prog); impostaOpzioniGiorni(); }
-    }
-    if (G && G.live) {
-      const t = statoT.t; await carica(G.giorno); statoT.t = statoT.live ? servizioAdesso().t : t; aggiorna(); if (scelta.linea) disegna(false);
-    }
-  } catch (e) { console.warn('diretta', e); }
-}
-
-
-// il servizio appena avviato prepara il programma in circa un minuto: si riprova e si passa alla diretta appena pronto
-async function attendiDiretta(n) {
-  if (n > 18) return;
-  const prog = await fetch('api/programma', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
-  if (!prog || !prog.corse) { setTimeout(() => attendiDiretta(n + 1), 10000); return; }
-  applicaProgrammaLive(prog); impostaOpzioniGiorni(); legenda();
-  $('rel').textContent = 'Bozza 3 · in diretta dai feed pubblici CTM · storico copiato da Render';
-  if (statoT.live) await carica(servizioAdesso().giorno);
-  if (scelta.linea) disegna(false);
-  setInterval(aggiornaLive, 30000);
-}
-
-// ---- grafici (SVG disegnato a mano)
-const GW = 640, GH = 220, PAD = {l: 40, r: 10, t: 10, b: 24};
-let serie = null;
-function disegnaGrafici() {
-  const t0 = Math.floor(Math.min(G.inizio, 4 * 3600) / 3600) * 3600, t1 = Math.ceil(G.fine / 3600) * 3600, passo = 300;
-  const xs = []; for (let t = t0; t <= t1; t += passo) xs.push(t);
-  const odMax = G.oss ? G.ultima : -1;
-  const es = xs.map(t => ({t, p: 0, o: t <= odMax ? 0 : null, q: t <= odMax && G.live ? 0 : null, par: 0, con: 0, avv: t <= odMax ? 0 : null}));
-  for (const c of G.corse) {
-    for (const x of es) {
-      if (c.s <= x.t && c.e > x.t) x.p++;
-      if (c.s <= x.t) x.par++;
-      if (c.e <= x.t) x.con++;
-      if (x.o != null && visibile(c, x.t) && c.s <= x.t && c.e > x.t) x.o++;
-      if (x.q != null && c.s <= x.t && c.e > x.t && (visibile(c, x.t) || ricVisibile(c, x.t))) x.q++;
-      if (x.avv != null && c.o && c.o.f <= x.t) x.avv++;
-    }
-  }
-  serie = {t0, t1, es};
-  $('gEsercizio').innerHTML = svgSerie(es, [['p', 'var(--prog)', 1], ['q', 'var(--S)', 1], ['o', 'var(--oss)', 1]], 'eserc');
-  $('gProgressivo').innerHTML = svgSerie(es, [['par', 'var(--prog)', .45], ['con', 'var(--prog)', 1], ['avv', 'var(--oss)', 1]], 'progr');
-}
-function svgSerie(es, defs, id) {
-  const {t0, t1} = serie, ymax = Math.max(1, ...es.flatMap(x => defs.map(([k]) => x[k] ?? 0)));
-  const passoY = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(p => ymax / p <= 5) || 1000, top = Math.ceil(ymax / passoY) * passoY;
-  const X = t => PAD.l + (t - t0) / (t1 - t0) * (GW - PAD.l - PAD.r), Y = v => GH - PAD.b - v / top * (GH - PAD.t - PAD.b);
-  let g = '';
-  for (let v = 0; v <= top; v += passoY) g += `<line x1="${PAD.l}" x2="${GW - PAD.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${PAD.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(v)}</text>`;
-  for (let t = t0; t <= t1; t += 3 * 3600) g += `<text x="${X(t)}" y="${GH - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${hm(t)}</text>`;
-  for (const [k, c, op] of defs) {
-    let d = '', su = false;
-    for (const x of es) { if (x[k] == null) { su = false; continue; } d += (su ? 'L' : 'M') + X(x.t).toFixed(1) + ' ' + Y(x[k]).toFixed(1); su = true; }
-    g += `<path d="${d}" fill="none" stroke="${c}" stroke-opacity="${op}" stroke-width="2" stroke-linejoin="round"/>`;
-  }
-  g += `<line id="cur-${id}" y1="${PAD.t}" y2="${GH - PAD.b}" stroke="var(--ink)" stroke-dasharray="3 3"/><g id="val-${id}"></g>`;
-  return `<svg viewBox="0 0 ${GW} ${GH}" role="img" aria-label="Grafico">${g}</svg>`;
-}
-function cursoreGrafici(t) {
-  if (!serie) return;
-  const {t0, t1, es} = serie, X = t => PAD.l + (t - t0) / (t1 - t0) * (GW - PAD.l - PAD.r);
-  const x = Math.max(PAD.l, Math.min(GW - PAD.r, X(t)));
-  const p = es.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
-  for (const [id, testo] of [['eserc', `${fmt(p.p)} prog.` + (p.o != null ? ` · ${fmt(p.o)} avv.` : '')], ['progr', `${fmt(p.con)} concl.` + (p.avv != null ? ` · ${fmt(p.avv)} avv.` : '')]]) {
-    const l = document.getElementById('cur-' + id); if (!l) continue;
-    l.setAttribute('x1', x); l.setAttribute('x2', x);
-    const dx = x > GW - 170 ? -6 : 6, an = x > GW - 170 ? 'end' : 'start';
-    document.getElementById('val-' + id).innerHTML = `<text x="${x + dx}" y="${PAD.t + 12}" text-anchor="${an}" font-size="12" font-weight="700" fill="var(--ink)">${hm(t)} · ${testo}</text>`;
-  }
-}
-
-// ---- linea per linea
-function infoLinea(l) {
-  const cs = G.linee.get(l) || [];
-  const vv = [...new Set(cs.map(c => c.vi))].map(i => S.V[i]);
-  const perDir = new Map(); let circolare = false; const tutte = new Set();
-  for (const v of vv) { if (!perDir.has(v.dir)) perDir.set(v.dir, new Set()); v.fermate.forEach(f => { perDir.get(v.dir).add(f); tutte.add(f); }); if (v.fermate[0] === v.fermate[v.fermate.length - 1]) circolare = true; }
-  const dirs = [...perDir.entries()].sort().map(([d, set]) => {
-    const cont = new Map(); cs.filter(c => c.v.dir === d).forEach(c => cont.set(c.vi, (cont.get(c.vi) || 0) + 1));
-    const princ = S.V[[...cont.entries()].sort((a, b) => b[1] - a[1])[0][0]];
-    return {dir: d, n: set.size, verso: princ.verso || nomeF(princ.fermate[princ.fermate.length - 1]), da: nomeF(princ.fermate[0]), a: nomeF(princ.fermate[princ.fermate.length - 1])};
-  });
-  return {cs, vv, dirs, tot: tutte.size, circolare: circolare && perDir.size === 1};
-}
-function righe() {
-  const t = statoT.t, od = ossDisp(t), q = $('cerca').value.trim().toLowerCase();
-  const hr = Math.floor(t / 3600);
-  let ls = [...G.linee.keys()].sort(ordinaLinee).filter(l => !q || l.toLowerCase().includes(q));
-  const rows = ls.map(l => {
-    const I = infoLinea(l), r = conteggi(I.cs, t);
-    const prof = Array(25).fill(0); for (const c of I.cs) for (let h = Math.max(3, Math.floor(c.s / 3600)); h <= Math.min(27, Math.floor((c.e - 1) / 3600)); h++) prof[h - 3]++;
-    return {l, I, r, prof};
-  }).filter(x => modo === 'tutte' || (modo === 'ora' && x.r.inCorso) || (modo === 'scarto' && od && x.r.concluse - x.r.avvConcluse > 0));
-  $('righe').innerHTML = rows.length ? rows.map(({l, I, r, prof}) => {
-    const mx = Math.max(1, ...prof), km = S.kmSenso.get(l);
-    const somma = I.dirs.reduce((a, d) => a + d.n, 0);
-    const fer = I.circolare ? `${I.tot} · circolare` : `${somma}` + (I.dirs.length > 1 ? '<br><span class="dim">' + I.dirs.map(d => `→ ${esc(d.a)}: ${d.n}`).join('<br>') + '</span>' : '');
-    return `<tr data-l="${esc(l)}" tabindex="0" class="${l === scelta.linea ? 'sel' : ''}"><td><span class="route">${esc(l)}</span></td>` +
-      `<td class="num">${hm(Math.min(...I.cs.map(c => c.s)))}–${hm(Math.max(...I.cs.map(c => c.e)))}<br><span class="dim">${I.dirs.map(d => esc(d.da) + ' ↔ ' + esc(d.a)).slice(0, 1).join('')}</span></td>` +
-      `<td class="num">${fer}</td><td class="num"><b>${r.inCorso}</b> · ${od ? r.avvOra : '—'}${G.live && od ? ' · <span style="color:var(--warn)">' + r.ricOra + '</span>' : ''}</td><td class="num">${r.prossime}</td>` +
-      `<td><div class="spark" title="Corse programmate in esercizio per ora, dalle 03 alle 03">${prof.map((v, i) => `<b class="${i + 3 === hr ? 'ora' : ''}" style="height:${Math.max(1, v / mx * 24)}px"></b>`).join('')}</div></td>` +
-      `<td class="num">${r.concluse}</td><td class="num">${od ? r.avvTot : '—'}${od && r.concluse - r.avvConcluse > 0 ? `<br><span class="dim">${r.concluse - r.avvConcluse} concluse non avv.</span>` : ''}</td><td class="num"><b>${r.tot}</b></td><td class="num">${km == null ? '–' : fmt(km, 1)}</td></tr>`;
-  }).join('') : `<tr><td colspan="10" class="vuoto">Nessuna linea corrisponde ai filtri.</td></tr>`;
-}
-$('righe').addEventListener('click', e => { const tr = e.target.closest('tr[data-l]'); if (tr) apri(tr.dataset.l, true); });
-$('righe').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr[data-l]'); if (tr) { e.preventDefault(); apri(tr.dataset.l, true); } } });
-$('cerca').addEventListener('input', righe);
-document.querySelectorAll('.filtri .btn').forEach(b => b.addEventListener('click', () => { modo = b.dataset.m; document.querySelectorAll('.filtri .btn').forEach(x => x.classList.toggle('attivo', x === b)); righe(); }));
-
-// ---- scheda della linea
-const nomeF = id => (S.fermate[id] || [0, 0, id])[2];
-const codF = id => (S.fermate[id] || [0, 0, '', ''])[3] || id;
-function apri(l, scorri) {
-  scelta.linea = l;
-  const I = infoLinea(l), cont = new Map(); I.cs.forEach(c => cont.set(c.vi, (cont.get(c.vi) || 0) + 1));
-  scelta.vi = [...cont.entries()].sort((a, b) => b[1] - a[1])[0][0];
-  try { history.replaceState(null, '', '#' + slug(l)); } catch (e) {}
-  righe(); scheda(); disegna(true);
-  if (scorri) $('percorso').scrollIntoView({behavior: 'smooth'});
-}
-function scheda() {
-  const l = scelta.linea, I = infoLinea(l), t = statoT.t, od = ossDisp(t), v = S.V[scelta.vi];
-  const cont = new Map(); I.cs.forEach(c => cont.set(c.vi, (cont.get(c.vi) || 0) + 1));
-  const varianti = [...cont.entries()].sort((a, b) => b[1] - a[1]);
-  const r = conteggi(I.cs, t);
-  const kmV = v.m != null ? v.m / 1000 : v.tt ? v.tt.reduce((s, x) => s + (x[6] || 0), 0) / 1000 : null;
-  const buoni = v.tt ? v.tt.filter(x => x[5] === 'V' || x[5] === 'C').length : null;
-  let corpo = '';
-  if (scelta.tab === 'percorso') corpo = corpoPercorso(v);
-  else if (scelta.tab === 'fermate') corpo = corpoFermate(v, I, t);
-  else corpo = corpoCorse(I, t, od);
-  $('scheda').innerHTML =
-    `<h3><span class="route">${esc(l)}</span> Linea ${esc(l)}</h3>` +
-    `<div class="sub">${I.dirs.map(d => `<b>${esc(d.da)}</b> → <b>${esc(d.a)}</b>: ${d.n} fermate`).join('<br>')}${I.circolare ? ' · percorso circolare' : ''}<br>Fermate: ${I.dirs.reduce((a, d) => a + d.n, 0)} sommando i versi, ${I.tot} fermate fisiche distinte · servizio ${hm(Math.min(...I.cs.map(c => c.s)))}–${hm(Math.max(...I.cs.map(c => c.e)))}</div>` +
-    `<div class="metriche"><div><strong>${r.inCorso}${od ? ' · ' + r.avvOra : ''}</strong><span>in corso ora${od ? ' · avvistate' : ''}</span></div><div><strong>${r.concluse} / ${r.tot}</strong><span>concluse su programmate</span></div><div><strong>${S.kmSenso.has(l) ? fmt(S.kmSenso.get(l), 1) + ' km' : '–'}</strong><span>linea per senso di marcia</span></div>` +
-    `<div><strong>${kmV == null ? '–' : fmt(kmV, 2) + ' km'}</strong><span>questa variante</span></div><div><strong>${buoni == null ? 'n.d.' : fmt(100 * buoni / v.tt.length) + '%'}</strong><span>tratti misurati o confermati</span></div><div><strong>${cont.get(scelta.vi)}</strong><span>corse della variante oggi</span></div></div>` +
-    `<div class="pills">${varianti.map(([vi, n]) => { const x = S.V[vi]; return `<button type="button" class="pill" data-v="${vi}" aria-pressed="${vi === scelta.vi}"><b>${esc(nomeF(x.fermate[0]))} → ${esc(nomeF(x.fermate[x.fermate.length - 1]))}</b>${n} corse · ${x.fermate.length} fermate${x.m != null ? ' · ' + fmt(x.m / 1000, 2) + ' km' : ' · lunghezza non misurata'}</button>`; }).join('')}</div>` +
-    `<div style="display:flex;justify-content:space-between;align-items:end;gap:8px"><div class="schede" role="tablist">${[['percorso', 'Percorso'], ['fermate', 'Fermate'], ['corse', 'Corse']].map(([k, n]) => `<button role="tab" data-tab="${k}" aria-selected="${scelta.tab === k}">${n}</button>`).join('')}</div>` +
-    `<button type="button" class="btn" id="btnFermate" aria-pressed="${scelta.fermateMappa}">Fermate sulla mappa</button></div>` +
-    `<div class="corpo">${corpo}</div>`;
-  $('scheda').querySelectorAll('.pill').forEach(b => b.addEventListener('click', () => { scelta.vi = +b.dataset.v; scheda(); disegna(true); }));
-  $('scheda').querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { scelta.tab = b.dataset.tab; scheda(); }));
-  $('btnFermate').addEventListener('click', () => { scelta.fermateMappa = !scelta.fermateMappa; scheda(); disegna(false); });
-  $('scheda').querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => vaiFermata(b.dataset.f)));
-}
-function corpoPercorso(v) {
-  if (!v.tt) return `<p class="sub">Questa variante non è nel catalogo misurato dal motore: la mappa la disegna con rette fra le fermate. Le fermate sono nella scheda «Fermate».</p>`;
-  let prog = 0;
-  return `<div class="fermate"><ol>` + v.tt.map((t, i) => {
-    const r = i === 0 ? `<li><span class="p"></span><button data-f="${esc(t[3])}">${esc(nomeF(t[3]))}</button><span class="km">0,00 km</span></li>` : '';
-    prog += (t[6] || 0);
-    return r + `<li><span class="t" style="border-left-color:${col(t[5])}" title="${esc(NOMI[t[5]])} · fonte: ${esc(FONTI[t[7]] || t[7])}"><span>${fmt(t[6], 0)} m · ${esc(NOMI[t[5]].toLowerCase())}</span><span>${t[8] != null && t[5] !== 'V' ? '± ' + fmt(t[8], 0) + ' m' : ''}</span></span></li>` +
-      `<li><span class="p"></span><button data-f="${esc(t[4])}">${esc(nomeF(t[4]))}</button><span class="km">${fmt(prog / 1000, 2)} km</span></li>`;
-  }).join('') + `</ol></div>`;
-}
-// passaggi programmati alla fermata, su tutte le varianti della linea
-function passaggi(I, fid) {
-  const out = [];
-  for (const c of I.cs) c.v.fermate.forEach((f, k) => { if (f === fid && c.v.min[k] != null) out.push(c.s + c.v.min[k] * 60); });
-  return out.sort((a, b) => a - b);
-}
-function corpoFermate(v, I, t) {
-  const kmP = [0]; if (v.tt) { let p = 0; for (const x of v.tt) { p += x[6] || 0; kmP.push(p / 1000); } }
-  const kmOk = v.tt && v.tt.length === v.fermate.length - 1;
-  return `<table class="tfer"><thead><tr><th>#</th><th>Fermata</th><th>Codice</th><th>min</th><th>km</th><th>Passaggi</th><th>Prossimi</th></tr></thead><tbody>` +
-    v.fermate.map((f, k) => {
-      const ps = passaggi(I, f), pr = ps.filter(x => x >= t).slice(0, 3);
-      return `<tr data-f="${esc(f)}" title="Primo passaggio ${hm(ps[0])} · ultimo ${hm(ps[ps.length - 1])}"><td class="num">${k + 1}</td><td>${esc(nomeF(f))}</td><td class="num dim">${esc(codF(f))}</td><td class="num">${v.min[k] == null ? '–' : fmt(v.min[k], 0)}</td><td class="num">${kmOk ? fmt(kmP[k], 2) : '–'}</td><td class="num">${ps.length}<br><span class="dim">${hm(ps[0])}–${hm(ps[ps.length - 1])}</span></td><td class="num">${pr.length ? pr.map(hm).join(' ') : '<span class="dim">finite</span>'}</td></tr>`;
-    }).join('') + `</tbody></table><p class="sub">Passaggi programmati della linea alla fermata, tutte le varianti. «min»: minuti dal capolinea di questa variante.</p>`;
-}
-function corpoCorse(I, t, od) {
-  const cs = [...I.cs].sort((a, b) => a.s - b.s);
-  return `<table class="tfer"><thead><tr><th>Partenza</th><th>Arrivo</th><th>Verso</th><th>Stato</th><th>GPS</th></tr></thead><tbody>` + cs.map(c => {
-    const st = c.e <= t ? ['fatta', 'conclusa'] : c.s <= t ? ['corso', 'in corso'] : ['', 'da partire'];
-    const gps = !G.oss ? '<span class="dim">n.d.</span>' : c.o && c.o.f <= t ? `vista ${hm(c.o.f)}–${hm(Math.min(c.o.l, t))}` : c.r && c.r.f <= t ? `<span style="color:var(--warn)">ricostruita ${hm(c.r.f)}–${hm(Math.min(c.r.l, t))}</span>` : (c.s > t ? '' : od ? '<span class="dim">non avvistata</span>' : '<span class="dim">—</span>');
-    return `<tr data-v="${c.vi}"><td class="num">${hm(c.s)}</td><td class="num">${hm(c.e)}</td><td>${esc(nomeF(c.v.fermate[c.v.fermate.length - 1]))}</td><td><span class="stato ${st[0]}">${st[1]}</span></td><td class="num">${gps}</td></tr>`;
-  }).join('') + `</tbody></table><p class="sub">«GPS»: prima e ultima posizione con il codice della corsa. Avvistata non vuol dire percorsa per intero.</p>`;
-}
-function vaiFermata(fid) {
-  const f = S.fermate[fid]; if (!f) return;
-  map.setView([f[0], f[1]], 17);
-  const I = infoLinea(scelta.linea), ps = passaggi(I, fid), pr = ps.filter(x => x >= statoT.t).slice(0, 5);
-  L.popup().setLatLng([f[0], f[1]]).setContent(`<b>${esc(f[2])}</b><br>Codice ${esc(f[3] || fid)}<br>Linea ${esc(scelta.linea)}: ${ps.length} passaggi programmati, ${hm(ps[0])}–${hm(ps[ps.length - 1])}<br>Prossimi: ${pr.length ? pr.map(hm).join(', ') : 'nessuno'}`).openOn(map);
-}
-
-// ---- mappa
-function legenda() { $('legenda').innerHTML = ORD.map(g => `<span><i style="background:${col(g)}"></i>${NOMI[g]}</span>`).join('') + `<span><i style="background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 6px)"></i>Retta fra fermate (variante non misurata)</span>` + (LIVE ? `<span><i style="background:#087c78;height:10px;width:10px;border-radius:50%"></i>Mezzo con corsa vista</span><span><i style="background:#e8a317;height:10px;width:10px;border-radius:50%"></i>Mezzo con corsa ricostruita</span><span><i style="background:#8a939d;height:10px;width:10px;border-radius:50%"></i>Mezzo senza corsa</span>` : ''); }
-function reteGrigia() {
-  sfondo.clearLayers(); const fatte = new Set();
-  for (const t of D.tratti) { if (fatte.has(t[9])) continue; fatte.add(t[9]); L.polyline(geo[t[9]], {renderer: rend, color: css.getPropertyValue('--line').trim() || '#ccd', weight: 2, opacity: .9, interactive: false}).addTo(sfondo); }
-}
-function disegna(adatta) {
-  strato.clearLayers(); etichette.clearLayers();
-  const I = infoLinea(scelta.linea), v = S.V[scelta.vi], pts = [];
-  for (const x of I.vv) {
-    if (x === v) continue;
-    if (x.tt) for (const t of x.tt) L.polyline(geo[t[9]], {renderer: rend, color: css.getPropertyValue('--muted').trim(), weight: 2.5, opacity: .5, interactive: false}).addTo(strato);
-  }
-  if (v.tt) {
-    for (const t of v.tt) { const g = geo[t[9]]; pts.push(...g);
-      L.polyline(g, {renderer: rend, color: col(t[5]), weight: 6, opacity: .95, lineCap: 'round', dashArray: t[10] ? '1 8' : (t[5] === 'G' ? '8 6' : null)})
-        .bindTooltip(`${esc(nomeF(t[3]))} → ${esc(nomeF(t[4]))}<br><b>${fmt(t[6], 1)} m</b> · ${esc(NOMI[t[5]])}<br>fonte: ${esc(FONTI[t[7]] || t[7])}`, {sticky: true}).addTo(strato); }
-  } else {
-    const ll = v.fermate.map(f => S.fermate[f]).filter(Boolean).map(f => [f[0], f[1]]); pts.push(...ll);
-    L.polyline(ll, {renderer: rend, color: css.getPropertyValue('--muted').trim(), weight: 4, dashArray: '4 6'}).addTo(strato);
-  }
-  const ultimo = v.fermate.length - 1;
-  v.fermate.forEach((fid, k) => {
-    const f = S.fermate[fid]; if (!f) return; if (!v.tt) pts.push([f[0], f[1]]);
-    const capo = k === 0 || k === ultimo;
-    if (scelta.fermateMappa) {
-      const m = L.marker([f[0], f[1]], {icon: L.divIcon({className: '', html: `<div class="numfer${capo ? ' capo' : ''}">${k + 1}</div>`, iconSize: capo ? [24, 24] : [20, 20], iconAnchor: capo ? [12, 12] : [10, 10]}), keyboard: false});
-      m.bindTooltip(`${k + 1} · ${esc(f[2])}`, {permanent: true, direction: k % 2 ? 'left' : 'right', offset: [k % 2 ? -10 : 10, 0], className: 'etichetta'});
-      m.on('click', () => vaiFermata(fid)); m.addTo(etichette);
-    } else {
-      L.circleMarker([f[0], f[1]], {renderer: rend, radius: capo ? 7 : 4, weight: 2, color: '#102e42', fillColor: capo ? '#58d7b2' : '#fff', fillOpacity: 1})
-        .bindTooltip(`${k + 1} · ${esc(f[2])}`, {direction: 'top', permanent: capo}).on('click', () => vaiFermata(fid)).addTo(strato);
-    }
-  });
-  if (G && G.live && G.oss && statoT.live) {
-    const colori = {visto: '#087c78', ricostruito: '#e8a317', non_abbinato: '#8a939d'};
-    for (const mz of (G.oss.mezzi || []).filter(x => x.linea === scelta.linea)) {
-      const c = mz.corsa != null ? G.corse[mz.corsa] : null;
-      L.circleMarker([mz.lat, mz.lon], {renderer: rend, radius: 9, weight: 3, color: '#fff', fillColor: colori[mz.stato] || '#8a939d', fillOpacity: 1})
-        .bindTooltip(`Mezzo ${esc(mz.id)} · ${mz.stato === 'visto' ? 'corsa dichiarata dal feed' : mz.stato === 'ricostruito' ? 'corsa ricostruita da noi' : 'nessuna corsa abbinata'}` +
-          (c ? `<br>corsa ${hm(c.s)} → ${esc(nomeF(c.v.fermate[c.v.fermate.length - 1]))}` : '') + (mz.scarto_s != null ? `<br>scarto dall'orario ${Math.round(mz.scarto_s / 60)} min` : '') + `<br>posizione delle ${hm(mz.ts)}`, {direction: 'top'}).addTo(strato);
-    }
-  }
-  if (adatta && pts.length) map.fitBounds(L.latLngBounds(pts), {padding: [24, 24]});
-}
-
-// ---- rete misurata (lunghezze)
 function lunghezzaKm(geometrie, tol, perSenso) {
   const KX = 111320 * Math.cos(39.23 * Math.PI / 180), KY = 111320, passo = 5, grid = new Map();
   const chiave = (x, y) => Math.floor(x / tol) + ':' + Math.floor(y / tol);
+  const usate = [...geometrie].sort((a, b) => a - b);
   let tot = 0;
-  for (const g of [...geometrie].sort((a, b) => a - b)) {
+  for (const g of usate) {
     const p = geo[g].map(([la, lo]) => [lo * KX, la * KY]), nuovi = [];
     for (let k = 1; k < p.length; k++) {
-      const [x1, y1] = p[k - 1], [x2, y2] = p[k], L_ = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.floor(L_ / passo));
-      if (L_ === 0) continue;
-      const ux = (x2 - x1) / L_, uy = (y2 - y1) / L_;
+      const [x1, y1] = p[k - 1], [x2, y2] = p[k], L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.floor(L / passo));
+      if (L === 0) continue;
+      const ux = (x2 - x1) / L, uy = (y2 - y1) / L;
       for (let q = 0; q < n; q++) {
-        const x = x1 + (x2 - x1) * (q + .5) / n, y = y1 + (y2 - y1) * (q + .5) / n, cx = Math.floor(x / tol), cy = Math.floor(y / tol);
+        const x = x1 + (x2 - x1) * (q + .5) / n, y = y1 + (y2 - y1) * (q + .5) / n;
+        const cx = Math.floor(x / tol), cy = Math.floor(y / tol);
         let vicino = false;
         for (let i = -1; i <= 1 && !vicino; i++) for (let j = -1; j <= 1 && !vicino; j++)
           for (const [px, py, qx, qy] of (grid.get((cx + i) + ':' + (cy + j)) || [])) if ((px - x) ** 2 + (py - y) ** 2 <= tol * tol && (!perSenso || ux * qx + uy * qy >= 0.5)) { vicino = true; break; }
-        if (!vicino) { tot += L_ / n; nuovi.push([x, y, ux, uy]); }
+        if (!vicino) { tot += L / n; nuovi.push([x, y, ux, uy]); }
       }
     }
     for (const q of nuovi) { const c = chiave(q[0], q[1]); if (!grid.has(c)) grid.set(c, []); grid.get(c).push(q); }
   }
   return tot / 1000;
 }
-function kpiRete() {
-  const n = {V: 0, C: 0, S: 0, G: 0}; let km = 0;
-  for (const t of D.tratti) { n[t[5]]++; km += (t[6] || 0) / 1000; }
-  const tot = D.tratti.length, tutte = new Set(D.tratti.map(t => t[9]));
-  const reteSenso = lunghezzaKm(tutte, 20, true), somma = [...S.kmSenso.values()].reduce((a, b) => a + b, 0);
-  $('kpiRete').innerHTML = [
-    ['Misurato o confermato', fmt(100 * (n.V + n.C) / tot, 1) + '%', `${fmt(n.V + n.C)} tratti su ${fmt(tot)}`, true],
-    ['Rete servita', fmt(lunghezzaKm(tutte, 20), 0) + ' km', 'strade percorse da almeno una linea, i due sensi contati una volta'],
-    ['Rete per senso di marcia', fmt(reteSenso, 0) + ' km', 'andata e ritorno contati separatamente'],
-    ['Somma delle linee', fmt(somma, 0) + ' km', `somma dei km per senso di ogni linea · ${fmt(somma / reteSenso, 1)} linee per km di rete`],
-    ['Somma di tutte le varianti', fmt(km, 0) + ' km', `${fmt(P.length)} varianti misurate, una corsa ciascuna`]
-  ].map(kpiHtml).join('');
+
+function mini(n, tot) { return `<span class="mini">${ORD.map(g => `<span style="width:${100 * n[g] / tot}%;background:${col(g)}"></span>`).join('')}</span>`; }
+
+function fila() {
+  const ordinate = [...linee.keys()].sort((a, b) => a.localeCompare(b, 'it', {numeric: true}));
+  const f = document.getElementById('fila');
+  f.innerHTML = ordinate.map(l => { const o = linee.get(l); return `<button type="button" class="route" data-l="${esc(l)}" aria-pressed="false" title="Linea ${esc(l)}: ${fmt(o.kmSenso, 1)} km per senso di marcia, ${fmt(100 * (o.n.V + o.n.C) / o.tot)}% misurato o confermato">${esc(l)}${mini(o.n, o.tot)}<span class="kmlinea">${fmt(o.kmSenso, 1)} km</span></button>`; }).join('');
+  f.addEventListener('click', e => { const b = e.target.closest('button.route'); if (b) apri(b.dataset.l); });
+  document.getElementById('cerca').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    f.querySelectorAll('button.route').forEach(b => { b.hidden = q && !b.dataset.l.toLowerCase().includes(q); });
+  });
 }
+
+function reteGrigia() {
+  sfondo.clearLayers();
+  const fatte = new Set();
+  for (const t of D.tratti) {
+    if (fatte.has(t[9])) continue; fatte.add(t[9]);
+    L.polyline(geo[t[9]], {renderer: rend, color: css.getPropertyValue('--line').trim() || '#ccd', weight: 2, opacity: .9, interactive: false}).addTo(sfondo);
+  }
+}
+
+function nome(id) { const f = D.fermate[id]; return f ? f[2] : id; }
+function info(pid) { return P.find(p => p.percorso.startsWith(pid)) || {}; }
+
+function apri(l) {
+  scelta.linea = l;
+  const o = linee.get(l);
+  // percorso predefinito: quello con piu' tratti
+  scelta.perc = [...o.perc.keys()].sort((a, b) => o.perc.get(b).length - o.perc.get(a).length)[0];
+  document.querySelectorAll('#fila button.route').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l));
+  try { history.replaceState(null, '', '#' + slug(l)); } catch (e) {}
+  scheda(); disegna(true); window.__mezzi(ultimiMezzi);
+}
+
+function scheda() {
+  const o = linee.get(scelta.linea);
+  const pp = [...o.perc.entries()].sort((a, b) => b[1].length - a[1].length);
+  const tt = o.perc.get(scelta.perc);
+  const inf = info(scelta.perc);
+  const tot = tt.reduce((s, t) => s + (t[6] || 0), 0);
+  const buoni = tt.filter(t => t[5] === 'V' || t[5] === 'C').length;
+  let prog = 0;
+  const righe = tt.map((t, i) => {
+    const r = (i === 0 ? `<li><span class="p"></span><button data-f="${esc(t[3])}">${esc(nome(t[3]))}</button><span class="km">0,00 km</span></li>` : '');
+    prog += (t[6] || 0);
+    return r + `<li><span class="t" style="border-left-color:${col(t[5])}" title="${esc(NOMI[t[5]])} · fonte: ${esc(FONTI[t[7]] || t[7])}"><span>${fmt(t[6], 0)} m · ${esc(NOMI[t[5]].toLowerCase())}</span><span>${t[8] != null && t[5] !== 'V' ? '± ' + fmt(t[8], 0) + ' m' : ''}</span></span></li>` +
+      `<li><span class="p"></span><button data-f="${esc(t[4])}">${esc(nome(t[4]))}</button><span class="km">${fmt(prog / 1000, 2)} km</span></li>`;
+  }).join('');
+  document.getElementById('scheda').innerHTML =
+    `<h3><span class="route">${esc(o.nome)}</span> Linea ${esc(o.nome)}</h3>` +
+    `<div class="pills">${pp.map(([pid, x]) => { const a = nome(x[0][3]), b = nome(x[x.length - 1][4]); const km = x.reduce((s, t) => s + (t[6] || 0), 0) / 1000;
+      return `<button type="button" class="pill" data-p="${esc(pid)}" aria-pressed="${pid === scelta.perc}"><b>${esc(a)} → ${esc(b)}</b>${x.length} tratti · ${fmt(km, 2)} km</button>`; }).join('')}</div>` +
+    `<div class="metriche"><div><strong>${fmt(o.kmSenso, 2)} km</strong><span>linea per senso di marcia, tutte le varianti</span></div><div><strong>${fmt(tot / 1000, 2)} km</strong><span>questa variante</span></div>` +
+    `<div><strong>${fmt(100 * buoni / tt.length)}%</strong><span>misurato o confermato</span></div>` +
+    `<div><strong>${inf.chiusura_pct == null ? 'n.v.' : (inf.chiusura_ok ? '' : '⚠ ') + fmt(inf.chiusura_pct, 1) + '%'}</strong><span>scarto dalla shape</span></div></div>` +
+    `<div class="fermate"><ol>${righe}</ol></div>`;
+  document.querySelectorAll('#scheda .pill').forEach(b => b.addEventListener('click', () => { scelta.perc = b.dataset.p; scheda(); disegna(true); }));
+  document.querySelectorAll('#scheda .fermate button').forEach(b => b.addEventListener('click', () => { const f = D.fermate[b.dataset.f]; if (f) map.setView([f[0], f[1]], 17); }));
+}
+
+function disegna(adatta) {
+  strato.clearLayers();
+  const o = linee.get(scelta.linea);
+  // gli altri percorsi della linea, sottili
+  for (const [pid, tt] of o.perc) {
+    if (pid === scelta.perc) continue;
+    for (const t of tt) L.polyline(geo[t[9]], {renderer: rend, color: css.getPropertyValue('--muted').trim(), weight: 2.5, opacity: .55, interactive: false}).addTo(strato);
+  }
+  const tt = o.perc.get(scelta.perc);
+  const pts = [];
+  for (const t of tt) {
+    const g = geo[t[9]]; pts.push(...g);
+    L.polyline(g, {renderer: rend, color: col(t[5]), weight: 6, opacity: .95, lineCap: 'round', dashArray: t[10] ? '1 8' : (t[5] === 'G' ? '8 6' : null)})
+      .bindTooltip(`${esc(nome(t[3]))} → ${esc(nome(t[4]))}<br><b>${fmt(t[6], 1)} m</b> · ${esc(NOMI[t[5]])}<br>fonte: ${esc(FONTI[t[7]] || t[7])}`, {sticky: true}).addTo(strato);
+  }
+  tt.forEach((t, i) => {
+    const ids = i === 0 ? [t[3], t[4]] : [t[4]];
+    for (const id of ids) {
+      const f = D.fermate[id]; if (!f) continue;
+      const capo = id === tt[0][3] || id === tt[tt.length - 1][4];
+      L.circleMarker([f[0], f[1]], {renderer: rend, radius: capo ? 7 : 4, weight: 2, color: '#102e42', fillColor: capo ? '#58d7b2' : '#fff', fillOpacity: 1})
+        .bindTooltip(esc(f[2]), {direction: 'top', permanent: capo}).addTo(strato);
+    }
+  });
+  if (adatta && pts.length) map.fitBounds(L.latLngBounds(pts), {padding: [24, 24]});
+}
+}
+</script>
+
+<script>
+{
+// ---- Servizio ora: legge /api/programma e /api/osservato del servizio in diretta, ogni 30 secondi
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = v => v == null ? '—' : String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const hm = s => { if (s == null) return '—'; s = Math.round(s / 60); return String(Math.floor(s / 60) % 24).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+let prog = null, oss = null, timer = null, aperto = false;
+$('btnOra').addEventListener('click', () => {
+  aperto = !aperto; $('btnOra').setAttribute('aria-expanded', aperto); $('servizioOra').hidden = !aperto;
+  if (aperto) { leggi(); timer = setInterval(leggi, 30000); $('servizioOra').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+  else { clearInterval(timer); window.__mezzi && window.__mezzi([]); }
+});
+async function leggi() {
+  try {
+    if (!prog || prog.giornata !== (oss && oss.giornata)) {
+      const r = await fetch('api/programma', {cache: 'no-store'});
+      if (!r.ok) throw Error('programma in preparazione: il servizio si sta avviando, riprovo fra 30 secondi');
+      prog = await r.json();
+    }
+    const r2 = await fetch('api/osservato', {cache: 'no-store'});
+    if (!r2.ok) throw Error('lettura GPS in preparazione');
+    oss = await r2.json();
+    if (oss.giornata !== prog.giornata) { prog = null; return leggi(); }
+    disegna();
+  } catch (e) { $('oraSub').textContent = e.message || String(e); }
+}
+function disegna() {
+  const t = oss.ultima_lettura_s, linea = new Map(), riga = l => { if (!linea.has(l)) linea.set(l, {prev: 0, mezzi: 0, oss: new Set(), eff: new Set()}); return linea.get(l); };
+  const lineaVar = new Map(prog.varianti.map(v => [v[0], v[1]]));
+  let prev = 0;
+  for (const [pid, s, e] of prog.corse) if (s <= t && e > t) { prev++; riga(lineaVar.get(pid)).prev++; }
+  const osservate = new Set(), effettive = new Set(); let ricostruite = 0, fuori = 0;
+  for (const m of oss.mezzi || []) {
+    if (m.linea) riga(m.linea).mezzi++;
+    if (m.stato === 'visto') { osservate.add(m.corsa); riga(m.linea).oss.add(m.corsa); if (m.sul_percorso) { effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); } else fuori++; }
+    if (m.stato === 'ricostruito') { ricostruite++; effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); }
+  }
+  const mezzi = (oss.mezzi || []).length;
+  $('oraSub').textContent = `Lettura GPS delle ${hm(t)} · giornata di servizio ${prog.giornata} · aggiornamento ogni 30 secondi` + (oss.avvio_s > 4 * 3600 ? ` · servizio attivo dalle ${hm(oss.avvio_s)}` : '');
+  const pct = (a, b) => b ? ` <small>${Math.round(100 * a / b)}% delle previste</small>` : '';
+  $('oraKpi').innerHTML = [
+    ['Corse previste', fmt(prev), 'programmate fra partenza e arrivo adesso'],
+    ['Mezzi osservati', fmt(mezzi), `con posizione GPS degli ultimi 2 minuti · ${fmt((oss.mezzi || []).filter(m => m.stato === 'non_abbinato' || m.stato === 'senza_linea').length)} senza corsa abbinata`],
+    ['Corse osservate', fmt(osservate.size) + pct(osservate.size, prev), 'codice corsa dichiarato dal feed dei mezzi'],
+    ['Corse effettive · nostro metodo', fmt(effettive.size) + pct(effettive.size, prev), `mezzo sul percorso misurato: ${fmt(effettive.size - ricostruite)} osservate confermate + ${fmt(ricostruite)} ricostruite · ${fmt(fuori)} osservate con il mezzo fuori percorso`]
+  ].map(([a, b, c], i) => `<div class="kpi"${i === 3 ? ' style="border-top:3px solid #e8a317"' : ''}><label>${a}</label><strong>${b}</strong><small>${c}</small></div>`).join('');
+  $('oraRighe').innerHTML = [...linea.entries()].filter(([l]) => l).sort((a, b) => a[0].localeCompare(b[0], 'it', {numeric: true}))
+    .map(([l, r]) => `<tr data-l="${esc(l)}"><td><b>${esc(l)}</b></td><td>${r.prev}</td><td>${r.mezzi}</td><td>${r.oss.size}</td><td><b>${r.eff.size}</b></td></tr>`).join('');
+  window.__mezzi && window.__mezzi(oss.mezzi || []);
+}
+$('oraRighe').addEventListener('click', e => { const tr = e.target.closest('tr[data-l]'); if (tr) { const b = document.querySelector(`#fila button.route[data-l="${CSS.escape(tr.dataset.l)}"]`); if (b) { b.click(); document.getElementById('mappa').scrollIntoView({behavior: 'smooth'}); } } });
 }
 </script>
 </body>
