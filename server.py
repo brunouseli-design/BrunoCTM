@@ -9,7 +9,7 @@ Serve i file della dashboard e due indirizzi:
 - /api/osservato : per ogni corsa del programma, prima e ultima ora in cui il suo trip_id compare nelle posizioni,
   dentro la finestra della corsa (da 30 min prima della partenza a 90 min dopo l'arrivo). Avvistata non vuol dire effettuata.
 Il servizio tiene i dati solo in memoria: se si riavvia, l'osservato riparte dall'avvio e la risposta lo dichiara."""
-import csv, gzip, hashlib, io, json, logging, os, statistics, threading, time, zipfile
+import csv, gzip, math, hashlib, io, json, logging, os, statistics, threading, time, zipfile
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -87,16 +87,99 @@ def costruisci_programma(g):
     for pid, v in sorted(varianti.items()):
         mins = [round(statistics.median(x) / 60, 1) if (x := [o[k] for o in offs[pid] if o[k] is not None]) else None for k in range(len(v['fermate']))]
         out_v.append([pid, v['linea'], v['dir'], v['verso'], v['fermate'], mins])
-    return {'giornata': g.isoformat(), 'generato': datetime.now(TZ).isoformat(timespec='seconds'), 'fonte': STATIC,
+    return {'_routes': routes, 'giornata': g.isoformat(), 'generato': datetime.now(TZ).isoformat(timespec='seconds'), 'fonte': STATIC,
             'campi_corsa': ['variante', 'partenza_s', 'arrivo_s'], 'varianti': out_v,
             'corse': [[pid, s, e] for s, e, pid, _ in elenco], 'fermate': fermate,
-            '_trip': {tid: (k, s - 1800, e + 5400) for k, (s, e, pid, tid) in enumerate(elenco)}}
+            '_trip': {tid: (k, s - 1800, e + 5400) for k, (s, e, pid, tid) in enumerate(elenco)},
+            '_ore': [[t for _, _, t in st[tid]] for _, _, _, tid in elenco],
+            '_linea': [varianti[pid]['linea'] for _, _, pid, _ in elenco]}
+
+
+# ---------------- metodo dei percorsi: geometrie misurate delle varianti (mappa.json del motore)
+KX, KY = 111320 * 0.7744, 111320          # metri per grado a 39,2 N
+def decodifica(s):
+    pts, i, la, lo = [], 0, 0, 0
+    while i < len(s):
+        for k in (0, 1):
+            r = sh = 0
+            while True:
+                b = ord(s[i]) - 63; i += 1; r |= (b & 31) << sh; sh += 5
+                if b < 32: break
+            d = ~(r >> 1) if r & 1 else r >> 1
+            if k == 0: la += d
+            else: lo += d
+        pts.append((la / 1e5, lo / 1e5))
+    return pts
+
+def carica_geometrie():
+    try: M = json.loads((QUI / 'mappa.json').read_text())
+    except Exception as e: LOG.warning('mappa.json: %s', e); return {}, {}
+    geom = [decodifica(x) for x in M['geom']]
+    per8, perseq = {}, {}
+    gruppi = defaultdict(list)
+    for t in M['tratti']: gruppi[t[1]].append(t)
+    for p8, tt in gruppi.items():
+        tt.sort(key=lambda t: t[2])
+        per8[p8] = tt; perseq[tt[0][0] + '|' + '>'.join([tt[0][3]] + [t[4] for t in tt])] = tt
+    return {'geom': geom, 'per8': per8, 'perseq': perseq}, M['fermate']
+GEO, _ = carica_geometrie()
+
+def percorso_variante(v, fermate):
+    """Polilinea in metri, progressiva e km di ogni fermata. v = [pid, linea, dir, verso, fermate, min].
+    Con il percorso misurato la fermata e' il confine fra due tratti; senza, rette fra le fermate."""
+    tt = GEO.get('per8', {}).get(v[0][:8]) or GEO.get('perseq', {}).get(v[1] + '|' + '>'.join(v[4]))
+    pts, idx_f = [], []
+    if tt and len(tt) == len(v[4]) - 1:
+        for t in tt:
+            g = [(lo * KX, la * KY) for la, lo in GEO['geom'][t[9]]]
+            if not g: continue
+            if not idx_f: idx_f.append(0)
+            if pts and math.hypot(g[0][0] - pts[-1][0], g[0][1] - pts[-1][1]) < 1: g = g[1:]
+            pts.extend(g); idx_f.append(len(pts) - 1)
+        misurato = len(idx_f) == len(v[4])
+    else:
+        misurato = False
+    if not misurato:
+        pts, idx_f = [], []
+        for f in v[4]:
+            c = fermate.get(f)
+            if c: pts.append((c[1] * KX, c[0] * KY)); idx_f.append(len(pts) - 1)
+            else: idx_f.append(None)
+    if len(pts) < 2: return None
+    prog = [0.0]
+    for a_, b_ in zip(pts, pts[1:]): prog.append(prog[-1] + math.hypot(b_[0] - a_[0], b_[1] - a_[1]))
+    return {'pts': pts, 'prog': prog, 'km_f': [prog[k] if k is not None else None for k in idx_f], 'misurato': misurato}
+
+def proietta(a, b, x, y):
+    dx, dy = b[0] - a[0], b[1] - a[1]; L2 = dx * dx + dy * dy
+    u = 0.0 if L2 == 0 else max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / L2))
+    return math.hypot(a[0] + u * dx - x, a[1] + u * dy - y), u
+
+def posizioni_sul_percorso(P, x, y, corridoio=40):
+    """Tutte le progressive (m) dei tratti della polilinea entro il corridoio: gli anelli ne danno piu' d'una."""
+    out = []
+    for k in range(len(P['pts']) - 1):
+        a, b = P['pts'][k], P['pts'][k + 1]
+        if min(a[0], b[0]) - corridoio > x or max(a[0], b[0]) + corridoio < x or min(a[1], b[1]) - corridoio > y or max(a[1], b[1]) + corridoio < y: continue
+        d, u = proietta(a, b, x, y)
+        if d <= corridoio: out.append(P['prog'][k] + u * (P['prog'][k + 1] - P['prog'][k]))
+    return out
+
+def ora_programmata_a(P, ore, m):
+    """Ora programmata del passaggio alla progressiva m, interpolando fra le fermate."""
+    kf = [(k, P['km_f'][k], ore[k]) for k in range(len(ore)) if P['km_f'][k] is not None and ore[k] is not None]
+    for (k1, m1, t1), (k2, m2, t2) in zip(kf, kf[1:]):
+        if m1 <= m <= m2 and m2 > m1: return t1 + (m - m1) / (m2 - m1) * (t2 - t1)
+    return None
+
+# soglie del metodo, dichiarate
+RIC = {'corridoio_m': 40, 'anticipo_max_s': 300, 'ritardo_max_s': 1200, 'fresco_s': 120, 'finestra_prima_s': 600, 'finestra_dopo_s': 1200}
 
 
 def nuovo_osservato(prog):
     g = date.fromisoformat(prog['giornata'])
     return {'giornata': prog['giornata'], 'avvio_s': int(time.time() - mezzanotte(g)), 'letture': 0,
-            'ultima_lettura_s': None, 'prima_lettura_s': None, 'mezzi_ora': None, 'vist': {}}
+            'ultima_lettura_s': None, 'prima_lettura_s': None, 'mezzi_ora': None, 'vist': {}, 'ric': {}, 'mezzi': [], 'metodo': RIC}
 
 
 def aggiorna_programma():
@@ -109,8 +192,12 @@ def aggiorna_programma():
         elif STATO.get('_vecchio_trip'):   # stesso giorno, statico ricaricato: si riportano gli avvistamenti sui nuovi indici
             nuovo_k = {k_old: prog['_trip'][tid][0] for tid, (k_old, _, _) in STATO['_vecchio_trip'].items() if tid in prog['_trip']}
             vecchio['vist'] = {nuovo_k[k]: [nuovo_k[k]] + r[1:] for k, r in vecchio['vist'].items() if k in nuovo_k}
+            vecchio['ric'] = {nuovo_k[k]: [nuovo_k[k]] + r[1:] for k, r in vecchio['ric'].items() if k in nuovo_k}
         STATO['_vecchio_trip'] = prog['_trip']
-    LOG.info('programma %s: %d corse, %d varianti', prog['giornata'], len(prog['corse']), len(prog['varianti']))
+    fer = {**prog['fermate']}
+    prog['_percorsi'] = {v[0]: percorso_variante(v, fer) for v in prog['varianti']}
+    LOG.info('programma %s: %d corse, %d varianti, %d con percorso misurato', prog['giornata'], len(prog['corse']), len(prog['varianti']),
+             sum(1 for P in prog['_percorsi'].values() if P and P['misurato']))
 
 
 def leggi_posizioni():
@@ -136,6 +223,57 @@ def leggi_posizioni():
             if r is None: oss['vist'][x[0]] = [x[0], t, t, 1]
             else: r[1] = min(r[1], t); r[2] = max(r[2], t); r[3] += 1
         oss['mezzi_ora'] = len(mezzi)
+        ricostruisci(prog, oss, m, mz, ora)
+
+
+def ricostruisci(prog, oss, m, mz, ora):
+    """Metodo dei percorsi. Per ogni mezzo con posizione fresca:
+    1. linea del mezzo: dalla corsa che dichiara (se e' del programma di oggi) o dalla route_id;
+    2. se la corsa dichiarata e' in esercizio, il mezzo e' 'visto' su quella corsa;
+    3. gli altri mezzi della linea si confrontano con le corse in esercizio della linea non viste: il mezzo deve stare
+       entro il corridoio dal percorso misurato della variante, in un punto dove l'orario programmato dista da adesso
+       fra -anticipo_max e +ritardo_max; si abbina la coppia con lo scarto minore, un mezzo per corsa e una corsa per mezzo.
+    Le corse cosi' abbinate sono 'ricostruite': stima nostra, non dichiarata dal feed."""
+    t = int(ora - mz); routes = prog['_routes']; corse = prog['corse']
+    in_eserc = defaultdict(list)
+    for i, (pid, s_, e_) in enumerate(corse):
+        if s_ - RIC['finestra_prima_s'] <= t <= e_ + RIC['finestra_dopo_s']: in_eserc[prog['_linea'][i]].append(i)
+    mezzi, viste_ora = [], set()
+    for e in m.entity:
+        if not e.HasField('vehicle'): continue
+        v = e.vehicle; ts = v.timestamp or m.header.timestamp
+        if not ts or ora - ts > RIC['fresco_s'] or not v.HasField('position'): continue
+        mid = v.vehicle.label or v.vehicle.id
+        x = prog['_trip'].get(v.trip.trip_id) if v.trip.trip_id else None
+        linea = prog['_linea'][x[0]] if x else routes.get(v.trip.route_id) if v.trip.route_id else None
+        rec = {'id': mid, 'lat': round(v.position.latitude, 6), 'lon': round(v.position.longitude, 6), 'ts': int(ts - mz), 'linea': linea,
+               'corsa': None, 'stato': 'senza_linea' if not linea else 'non_abbinato', 'scarto_s': None}
+        if x and corse[x[0]][1] - RIC['finestra_prima_s'] <= t <= corse[x[0]][2] + RIC['finestra_dopo_s']:
+            rec.update(corsa=x[0], stato='visto'); viste_ora.add(x[0])
+        mezzi.append(rec)
+    candidati = []
+    for k, rec in enumerate(mezzi):
+        if rec['stato'] != 'non_abbinato': continue
+        xx, yy = rec['lon'] * KX, rec['lat'] * KY
+        for i in in_eserc.get(rec['linea'], []):
+            if i in viste_ora: continue
+            P = prog['_percorsi'].get(corse[i][0])
+            if not P: continue
+            best = None
+            for mm in posizioni_sul_percorso(P, xx, yy, RIC['corridoio_m']):
+                tp = ora_programmata_a(P, prog['_ore'][i], mm)
+                if tp is None: continue
+                sc = rec['ts'] - tp
+                if -RIC['anticipo_max_s'] <= sc <= RIC['ritardo_max_s'] and (best is None or abs(sc) < abs(best)): best = sc
+            if best is not None: candidati.append((abs(best), k, i, best))
+    usati_m, usate_c = set(), set()
+    for _, k, i, sc in sorted(candidati):
+        if k in usati_m or i in usate_c: continue
+        usati_m.add(k); usate_c.add(i); mezzi[k].update(corsa=i, stato='ricostruito', scarto_s=int(sc))
+        r = oss['ric'].get(i); tt = mezzi[k]['ts']
+        if r is None: oss['ric'][i] = [i, tt, tt, 1]
+        else: r[1] = min(r[1], tt); r[2] = max(r[2], tt); r[3] += 1
+    oss['mezzi'] = mezzi
 
 
 def ciclo():
@@ -176,8 +314,8 @@ class Gestore(SimpleHTTPRequestHandler):
             with LOCK:
                 o = STATO['osservato']
                 if not o: return self.json({'errore': 'in preparazione'}, 503)
-                doc = {k: v for k, v in o.items() if k != 'vist'}
-                doc.update(corse=sorted(o['vist'].values()), campi=['indice_corsa_nel_programma', 'primo_avvistamento_s', 'ultimo_avvistamento_s', 'posizioni'],
+                doc = {k: v for k, v in o.items() if k not in ('vist', 'ric')}
+                doc.update(corse=sorted(o['vist'].values()), ricostruite=sorted(o['ric'].values()), campi=['indice_corsa_nel_programma', 'primo_avvistamento_s', 'ultimo_avvistamento_s', 'posizioni'],
                            generato=datetime.now(TZ).isoformat(timespec='seconds'), servizio_avviato=STATO['avvio'], errori=STATO['errori'][-3:])
             return self.json(doc)
         return super().do_GET()

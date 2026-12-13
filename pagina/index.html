@@ -152,7 +152,7 @@ tbody tr.sel{background:var(--mint)}
   <div class="kpis" id="kpiGiornata"></div>
   <div class="grafici">
     <div class="panel grafico"><h3>Corse in esercizio, minuto per minuto</h3><p class="sub">Programmate in corso e, fra queste, quelle avvistate nel GPS negli ultimi 3 minuti</p><div id="gEsercizio"></div>
-      <div class="leg"><span><i style="background:var(--prog)"></i>Programmate in corso</span><span><i style="background:var(--oss)"></i>In esercizio e avvistate</span></div></div>
+      <div class="leg"><span><i style="background:var(--prog)"></i>Programmate in corso</span><span><i style="background:var(--oss)"></i>Viste dal feed</span><span><i style="background:var(--S)"></i>Viste + ricostruite (solo in diretta)</span></div></div>
     <div class="panel grafico"><h3>Progressivo delle corse</h3><p class="sub">Corse partite e concluse secondo il programma e corse avvistate almeno una volta</p><div id="gProgressivo"></div>
       <div class="leg"><span><i style="background:var(--prog);opacity:.5"></i>Partite (programma)</span><span><i style="background:var(--prog)"></i>Concluse (programma)</span><span><i style="background:var(--oss)"></i>Avvistate nel GPS</span></div></div>
   </div>
@@ -163,7 +163,7 @@ tbody tr.sel{background:var(--mint)}
     <div class="filtri"><input class="filtro" id="cerca" type="search" placeholder="Cerca linea" aria-label="Cerca linea">
       <button type="button" class="btn attivo" data-m="tutte">Tutte</button><button type="button" class="btn" data-m="ora">In esercizio ora</button><button type="button" class="btn" data-m="scarto">Scarto da verificare</button></div></div>
   <div class="tabwrap" style="max-height:560px"><table><thead><tr>
-    <th>Linea</th><th>Servizio programmato</th><th>Fermate</th><th>In corso ora<br><span class="dim">prog. · avvistate</span></th><th>Partenze<br>+30′</th><th>Profilo orario</th><th>Concluse<br><span class="dim">programma</span></th><th>Avvistate<br><span class="dim">fino a ora</span></th><th>Totale<br>giornata</th><th>km per<br>senso</th></tr></thead><tbody id="righe"></tbody></table></div>
+    <th>Linea</th><th>Servizio programmato</th><th>Fermate</th><th>In corso ora<br><span class="dim">prog. · viste · <span style="color:var(--warn)">ricostr.</span></span></th><th>Partenze<br>+30′</th><th>Profilo orario</th><th>Concluse<br><span class="dim">programma</span></th><th>Avvistate<br><span class="dim">fino a ora</span></th><th>Totale<br>giornata</th><th>km per<br>senso</th></tr></thead><tbody id="righe"></tbody></table></div>
 </section>
 
 <section class="blocco" id="percorso" aria-labelledby="t-percorso">
@@ -185,6 +185,7 @@ tbody tr.sel{background:var(--mint)}
   <div class="note">
     <div><strong>Programma</strong>Corse attive nella giornata secondo lo statico GTFS della giornata (calendar e calendar_dates). Per le giornate future si usa l'ultimo statico disponibile e la pagina lo dichiara. La giornata di servizio va dalle 03:00 alle 03:00 del giorno dopo: le corse dopo mezzanotte appartengono alla giornata precedente.</div>
     <div><strong>Avvistata non vuol dire effettuata</strong>Una corsa è «avvistata» se il suo identificativo compare almeno una volta nelle posizioni GPS dei mezzi, dentro la sua finestra oraria (da 30 minuti prima della partenza a 90 minuti dopo l'arrivo). Non è la prova che sia stata percorsa per intero: la copertura chilometro per chilometro è un controllo separato. Una corsa non avvistata non è una corsa soppressa: il mezzo può non trasmettere o trasmettere senza corsa abbinata.</div>
+    <div><strong>Corse ricostruite (solo in diretta)</strong>Un mezzo della linea senza codice corsa nel feed, o con un codice non in esercizio, viene abbinato a una corsa programmata in esercizio non vista quando la sua posizione sta entro 40 m dal percorso misurato della variante, in un punto dove l'orario programmato dista da adesso fra 5 minuti di anticipo e 20 di ritardo. Si abbina la coppia con lo scarto minore, un mezzo per corsa. È una stima nostra, non un dato del feed: i due numeri restano separati.</div>
     <div><strong>Oltre l'ultima lettura</strong>I dati GPS sono copiati da Render fino all'ora indicata. Dopo quell'ora i contatori osservati mostrano «—»: dato non disponibile, non zero corse. I contatori del programma invece seguono l'orologio.</div>
     <div><strong>Fermate</strong>Nomi, codici e posizioni da stops.txt dello statico. I minuti dal capolinea sono la mediana sulle corse della variante; i km progressivi sono quelli misurati o ricostruiti tratto per tratto. I passaggi alla fermata sono programmati, non osservati.</div>
   </div>
@@ -304,6 +305,7 @@ async function carica(giorno) {
   }
   const corse = prog.map(([vi, s, e]) => ({vi, v: S.V[vi], s, e, o: null}));
   if (oss) for (const [i, f, l, n] of oss.corse) if (corse[i]) corse[i].o = {f, l, n};
+  if (oss && oss.ricostruite) for (const [i, f, l, n] of oss.ricostruite) if (corse[i]) corse[i].r = {f, l, n};
   const inizio = corse.length ? Math.min(...corse.map(c => c.s)) : 4 * 3600, fine = corse.length ? Math.max(...corse.map(c => c.e)) : 27 * 3600;
   G = {giorno, info, corse, oss, inizio, fine, ultima: oss ? oss.ultima_lettura_s : null, live: !!info.live};
   // per linea
@@ -328,15 +330,18 @@ function tick() {
 // osservato disponibile all'istante t?
 const ossDisp = t => G.oss && G.ultima != null && t <= G.ultima + 120;
 const visibile = (c, t) => c.o && c.o.f <= t && c.o.l >= t - 180;
+const ricVisibile = (c, t) => c.r && c.r.f <= t && c.r.l >= t - 180;
 
 function conteggi(cs, t) {
-  const r = {tot: cs.length, inCorso: 0, partite: 0, concluse: 0, prossime: 0, kmProg: 0, kmTot: 0, avvTot: 0, avvOra: 0, avvFuori: 0, avvConcluse: 0, kmConclAvv: 0};
+  const r = {tot: cs.length, inCorso: 0, partite: 0, concluse: 0, prossime: 0, kmProg: 0, kmTot: 0, avvTot: 0, avvOra: 0, avvFuori: 0, avvConcluse: 0, kmConclAvv: 0, ricOra: 0, ricTot: 0, ricConcluse: 0};
   for (const c of cs) {
     const km = (c.v.m || 0) / 1000; r.kmTot += km;
     if (c.s <= t) { r.partite++; if (c.e > t) r.inCorso++; else { r.concluse++; r.kmProg += km; } }
     else if (c.s <= t + 1800) r.prossime++;
     if (c.o && c.o.f <= t) { r.avvTot++; if (c.e <= t) r.avvConcluse++; }
     if (visibile(c, t)) { if (c.s <= t && c.e > t) r.avvOra++; else r.avvFuori++; }
+    else if (ricVisibile(c, t) && c.s <= t && c.e > t) r.ricOra++;
+    if (c.r && c.r.f <= t && !(c.o && c.o.f <= t)) { r.ricTot++; if (c.e <= t) r.ricConcluse++; }
   }
   return r;
 }
@@ -353,7 +358,10 @@ function aggiorna() {
   $('adessoSub').textContent = `${statoT.live ? 'Adesso' : 'Alle ' + hm(t)} · ${dataLunga(G.giorno)}${G.info.proiettato ? ' · programma proiettato dallo statico del ' + G.info.statico : ''}`;
   $('kpiAdesso').innerHTML = [
     ['Corse in esercizio', fmt(r.inCorso), 'programmate fra partenza e arrivo a quest\'ora', true],
-    ['In esercizio e avvistate', osT(r.avvOra), od ? `${r.inCorso ? fmt(100 * r.avvOra / r.inCorso) + '% delle corse in esercizio, nel GPS negli ultimi 3 minuti' : 'nessuna corsa programmata in corso'} · altre ${fmt(r.avvFuori)} avvistate fuori orario (anticipo o ritardo)` : (G.oss ? 'dati GPS fino alle ' + hm(G.ultima) : 'GPS non copiato per questa giornata')],
+    ...(G.live && od ? [['Viste dal feed', fmt(r.avvOra), `il feed dichiara il codice della corsa · ${r.inCorso ? fmt(100 * r.avvOra / r.inCorso) : 0}% delle programmate`],
+      ['Ricostruite da noi', fmt(r.ricOra), 'mezzo della linea sul percorso misurato, coerente con l\'orario, senza codice corsa nel feed'],
+      ['Coperte', fmt(r.avvOra + r.ricOra), `viste o ricostruite · ${r.inCorso ? fmt(100 * (r.avvOra + r.ricOra) / r.inCorso) : 0}% delle programmate in corso · ${fmt(r.inCorso - r.avvOra - r.ricOra)} senza riscontro`]] : []),
+    ...(G.live && od ? [] : [['In esercizio e avvistate', osT(r.avvOra), od ? `${r.inCorso ? fmt(100 * r.avvOra / r.inCorso) + '% delle corse in esercizio, nel GPS negli ultimi 3 minuti' : 'nessuna corsa programmata in corso'} · altre ${fmt(r.avvFuori)} avvistate fuori orario (anticipo o ritardo)` : (G.oss ? 'dati GPS fino alle ' + hm(G.ultima) : 'GPS non copiato per questa giornata')]]),
     ['Linee in servizio', fmt(lineeOra), lineeAvv == null ? 'con almeno una corsa programmata in corso' : `programmate · ${fmt(lineeAvv)} con corse avvistate`],
     ['Partenze nei prossimi 30′', fmt(r.prossime), 'dal programma della giornata'],
     ['Corse ancora da partire', fmt(r.tot - r.partite), `su ${fmt(r.tot)} della giornata`],
@@ -363,13 +371,14 @@ function aggiorna() {
     : G.oss && !od ? `<div class="avviso">I dati GPS di questa giornata sono stati copiati fino alle <b>${hm(G.ultima)}</b>: dopo quell'ora i contatori osservati mostrano «—», non zero. Il programma segue l'orologio. <button type="button" class="btn" id="vaiUltima">Mostra la situazione alle ${hm(G.ultima)}</button></div>`
     : !G.oss ? `<div class="avviso">Per questa giornata c'è solo il programma: le posizioni GPS non sono state copiate.</div>` : '';
   if ($('vaiUltima')) $('vaiUltima').onclick = () => { statoT.live = false; statoT.t = G.ultima; aggiorna(); };
-  const scarto = r.concluse - r.avvConcluse;
+  const scarto = r.concluse - r.avvConcluse - (G.live ? r.ricConcluse : 0);
   $('giornataSub').textContent = `Situazione alle ${hm(t)} · ${fmt(r.tot)} corse programmate nella giornata, dalle ${hm(G.inizio)} alle ${hm(G.fine)}`;
   $('kpiGiornata').innerHTML = [
     ['Partite secondo il programma', fmt(r.partite), r.tot ? `${fmt(100 * r.partite / r.tot, 1)}% della giornata` : 'nessuna corsa programmata', true],
     ['Concluse secondo il programma', fmt(r.concluse), `arrivo programmato entro le ${hm(t)}`],
     ['Avvistate almeno una volta', osT(r.avvTot), od ? `corse distinte nel GPS · ${fmt(r.avvConcluse)} fra le concluse` : 'dato non disponibile a quest\'ora'],
-    ['Concluse non avvistate', od ? fmt(scarto) : '—', od ? `${fmt(100 * scarto / Math.max(1, r.concluse), 1)}% delle concluse · da verificare, non soppresse` : 'dato non disponibile a quest\'ora'],
+    ...(G.live && od ? [['Ricostruite, mai viste dal feed', fmt(r.ricTot), `corse ritrovate con il metodo dei percorsi · ${fmt(r.ricConcluse)} fra le concluse`]] : []),
+    [G.live ? 'Concluse senza riscontro' : 'Concluse non avvistate', od ? fmt(scarto) : '—', od ? `${fmt(100 * scarto / Math.max(1, r.concluse), 1)}% delle concluse · da verificare, non soppresse` : 'dato non disponibile a quest\'ora'],
     ['Km programmati conclusi', fmt(r.kmProg, 0), `su ${fmt(r.kmTot, 0)} km della giornata · lunghezze misurate delle varianti`],
     ['Totale della giornata', fmt(r.tot), 'incluse le corse dopo mezzanotte']
   ].map(kpiHtml).join('');
@@ -411,12 +420,13 @@ function unisciOsservato(info, live, copia) {
     finoCopia = copia.ultima_lettura_s;
   }
   if (live) for (const [i, f, l, n] of live.corse) aggiungi(i, f, l, n);
+  const ric = live && live.ricostruite ? live.ricostruite.map(([i, f, l, n]) => [i, f, l, n]) : [];
   const ultima = Math.max(live && live.ultima_lettura_s != null ? live.ultima_lettura_s : -1, finoCopia ?? -1);
   const avvio = live ? live.avvio_s : null;
   let nota = '';
   if (finoCopia != null && avvio != null && avvio - finoCopia > 300) nota = `Fra le ${hm(finoCopia)} (ultima copia dall'archivio) e le ${hm(avvio)} (avvio della diretta) le posizioni non sono state lette: gli avvistamenti di quell'intervallo mancano, non sono corse soppresse.`;
   else if (finoCopia == null && avvio != null && avvio > (G ? G.inizio : 0)) nota = `La diretta è partita alle ${hm(avvio)}: prima di quell'ora gli avvistamenti mancano, non sono corse soppresse.`;
-  return {corse: [...acc.values()], ultima_lettura_s: ultima < 0 ? null : ultima, mezzi_ora: live ? live.mezzi_ora : null, nota};
+  return {corse: [...acc.values()], ricostruite: ric, mezzi: live ? live.mezzi || [] : [], metodo: live ? live.metodo : null, ultima_lettura_s: ultima < 0 ? null : ultima, mezzi_ora: live ? live.mezzi_ora : null, nota};
 }
 async function aggiornaLive() {
   try {
@@ -426,7 +436,7 @@ async function aggiornaLive() {
       if (prog && prog.giornata !== LIVE.giornata) { applicaProgrammaLive(prog); impostaOpzioniGiorni(); }
     }
     if (G && G.live) {
-      const t = statoT.t; await carica(G.giorno); statoT.t = statoT.live ? servizioAdesso().t : t; aggiorna();
+      const t = statoT.t; await carica(G.giorno); statoT.t = statoT.live ? servizioAdesso().t : t; aggiorna(); if (scelta.linea) disegna(false);
     }
   } catch (e) { console.warn('diretta', e); }
 }
@@ -438,18 +448,19 @@ function disegnaGrafici() {
   const t0 = Math.floor(Math.min(G.inizio, 4 * 3600) / 3600) * 3600, t1 = Math.ceil(G.fine / 3600) * 3600, passo = 300;
   const xs = []; for (let t = t0; t <= t1; t += passo) xs.push(t);
   const odMax = G.oss ? G.ultima : -1;
-  const es = xs.map(t => ({t, p: 0, o: t <= odMax ? 0 : null, par: 0, con: 0, avv: t <= odMax ? 0 : null}));
+  const es = xs.map(t => ({t, p: 0, o: t <= odMax ? 0 : null, q: t <= odMax && G.live ? 0 : null, par: 0, con: 0, avv: t <= odMax ? 0 : null}));
   for (const c of G.corse) {
     for (const x of es) {
       if (c.s <= x.t && c.e > x.t) x.p++;
       if (c.s <= x.t) x.par++;
       if (c.e <= x.t) x.con++;
       if (x.o != null && visibile(c, x.t) && c.s <= x.t && c.e > x.t) x.o++;
+      if (x.q != null && c.s <= x.t && c.e > x.t && (visibile(c, x.t) || ricVisibile(c, x.t))) x.q++;
       if (x.avv != null && c.o && c.o.f <= x.t) x.avv++;
     }
   }
   serie = {t0, t1, es};
-  $('gEsercizio').innerHTML = svgSerie(es, [['p', 'var(--prog)', 1], ['o', 'var(--oss)', 1]], 'eserc');
+  $('gEsercizio').innerHTML = svgSerie(es, [['p', 'var(--prog)', 1], ['q', 'var(--S)', 1], ['o', 'var(--oss)', 1]], 'eserc');
   $('gProgressivo').innerHTML = svgSerie(es, [['par', 'var(--prog)', .45], ['con', 'var(--prog)', 1], ['avv', 'var(--oss)', 1]], 'progr');
 }
 function svgSerie(es, defs, id) {
@@ -508,7 +519,7 @@ function righe() {
     const fer = I.circolare ? `${I.tot} · circolare` : `${somma}` + (I.dirs.length > 1 ? '<br><span class="dim">' + I.dirs.map(d => `→ ${esc(d.a)}: ${d.n}`).join('<br>') + '</span>' : '');
     return `<tr data-l="${esc(l)}" tabindex="0" class="${l === scelta.linea ? 'sel' : ''}"><td><span class="route">${esc(l)}</span></td>` +
       `<td class="num">${hm(Math.min(...I.cs.map(c => c.s)))}–${hm(Math.max(...I.cs.map(c => c.e)))}<br><span class="dim">${I.dirs.map(d => esc(d.da) + ' ↔ ' + esc(d.a)).slice(0, 1).join('')}</span></td>` +
-      `<td class="num">${fer}</td><td class="num"><b>${r.inCorso}</b> · ${od ? r.avvOra : '—'}</td><td class="num">${r.prossime}</td>` +
+      `<td class="num">${fer}</td><td class="num"><b>${r.inCorso}</b> · ${od ? r.avvOra : '—'}${G.live && od ? ' · <span style="color:var(--warn)">' + r.ricOra + '</span>' : ''}</td><td class="num">${r.prossime}</td>` +
       `<td><div class="spark" title="Corse programmate in esercizio per ora, dalle 03 alle 03">${prof.map((v, i) => `<b class="${i + 3 === hr ? 'ora' : ''}" style="height:${Math.max(1, v / mx * 24)}px"></b>`).join('')}</div></td>` +
       `<td class="num">${r.concluse}</td><td class="num">${od ? r.avvTot : '—'}${od && r.concluse - r.avvConcluse > 0 ? `<br><span class="dim">${r.concluse - r.avvConcluse} concluse non avv.</span>` : ''}</td><td class="num"><b>${r.tot}</b></td><td class="num">${km == null ? '–' : fmt(km, 1)}</td></tr>`;
   }).join('') : `<tr><td colspan="10" class="vuoto">Nessuna linea corrisponde ai filtri.</td></tr>`;
@@ -583,7 +594,7 @@ function corpoCorse(I, t, od) {
   const cs = [...I.cs].sort((a, b) => a.s - b.s);
   return `<table class="tfer"><thead><tr><th>Partenza</th><th>Arrivo</th><th>Verso</th><th>Stato</th><th>GPS</th></tr></thead><tbody>` + cs.map(c => {
     const st = c.e <= t ? ['fatta', 'conclusa'] : c.s <= t ? ['corso', 'in corso'] : ['', 'da partire'];
-    const gps = !G.oss ? '<span class="dim">n.d.</span>' : c.o && c.o.f <= t ? `${hm(c.o.f)}–${hm(Math.min(c.o.l, t))}` : (c.s > t ? '' : od ? '<span class="dim">non avvistata</span>' : '<span class="dim">—</span>');
+    const gps = !G.oss ? '<span class="dim">n.d.</span>' : c.o && c.o.f <= t ? `vista ${hm(c.o.f)}–${hm(Math.min(c.o.l, t))}` : c.r && c.r.f <= t ? `<span style="color:var(--warn)">ricostruita ${hm(c.r.f)}–${hm(Math.min(c.r.l, t))}</span>` : (c.s > t ? '' : od ? '<span class="dim">non avvistata</span>' : '<span class="dim">—</span>');
     return `<tr data-v="${c.vi}"><td class="num">${hm(c.s)}</td><td class="num">${hm(c.e)}</td><td>${esc(nomeF(c.v.fermate[c.v.fermate.length - 1]))}</td><td><span class="stato ${st[0]}">${st[1]}</span></td><td class="num">${gps}</td></tr>`;
   }).join('') + `</tbody></table><p class="sub">«GPS»: prima e ultima posizione con il codice della corsa. Avvistata non vuol dire percorsa per intero.</p>`;
 }
@@ -595,7 +606,7 @@ function vaiFermata(fid) {
 }
 
 // ---- mappa
-function legenda() { $('legenda').innerHTML = ORD.map(g => `<span><i style="background:${col(g)}"></i>${NOMI[g]}</span>`).join('') + `<span><i style="background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 6px)"></i>Retta fra fermate (variante non misurata)</span>`; }
+function legenda() { $('legenda').innerHTML = ORD.map(g => `<span><i style="background:${col(g)}"></i>${NOMI[g]}</span>`).join('') + `<span><i style="background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 6px)"></i>Retta fra fermate (variante non misurata)</span>` + (LIVE ? `<span><i style="background:#087c78;height:10px;width:10px;border-radius:50%"></i>Mezzo con corsa vista</span><span><i style="background:#e8a317;height:10px;width:10px;border-radius:50%"></i>Mezzo con corsa ricostruita</span><span><i style="background:#8a939d;height:10px;width:10px;border-radius:50%"></i>Mezzo senza corsa</span>` : ''); }
 function reteGrigia() {
   sfondo.clearLayers(); const fatte = new Set();
   for (const t of D.tratti) { if (fatte.has(t[9])) continue; fatte.add(t[9]); L.polyline(geo[t[9]], {renderer: rend, color: css.getPropertyValue('--line').trim() || '#ccd', weight: 2, opacity: .9, interactive: false}).addTo(sfondo); }
@@ -628,6 +639,15 @@ function disegna(adatta) {
         .bindTooltip(`${k + 1} · ${esc(f[2])}`, {direction: 'top', permanent: capo}).on('click', () => vaiFermata(fid)).addTo(strato);
     }
   });
+  if (G && G.live && G.oss && statoT.live) {
+    const colori = {visto: '#087c78', ricostruito: '#e8a317', non_abbinato: '#8a939d'};
+    for (const mz of (G.oss.mezzi || []).filter(x => x.linea === scelta.linea)) {
+      const c = mz.corsa != null ? G.corse[mz.corsa] : null;
+      L.circleMarker([mz.lat, mz.lon], {renderer: rend, radius: 9, weight: 3, color: '#fff', fillColor: colori[mz.stato] || '#8a939d', fillOpacity: 1})
+        .bindTooltip(`Mezzo ${esc(mz.id)} · ${mz.stato === 'visto' ? 'corsa dichiarata dal feed' : mz.stato === 'ricostruito' ? 'corsa ricostruita da noi' : 'nessuna corsa abbinata'}` +
+          (c ? `<br>corsa ${hm(c.s)} → ${esc(nomeF(c.v.fermate[c.v.fermate.length - 1]))}` : '') + (mz.scarto_s != null ? `<br>scarto dall'orario ${Math.round(mz.scarto_s / 60)} min` : '') + `<br>posizione delle ${hm(mz.ts)}`, {direction: 'top'}).addTo(strato);
+    }
+  }
   if (adatta && pts.length) map.fitBounds(L.latLngBounds(pts), {padding: [24, 24]});
 }
 
