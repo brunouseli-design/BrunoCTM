@@ -59,13 +59,18 @@ header p{color:#b6cbd4;max-width:760px;margin:0}
 .ora-tab th:first-child,.ora-tab td:first-child{text-align:left}
 .ora-tab td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .ora-tab tr{cursor:pointer}.ora-tab tbody tr:hover{background:var(--chip)}
+.ora-det{width:100%;border-collapse:collapse;font-size:12px;background:var(--bg);border-radius:8px}
+.ora-det th,.ora-det td{text-align:left!important;padding:5px 8px;border-bottom:1px solid var(--line)}
+tr.det>td{padding:6px 0 12px!important;cursor:default}
+tr.aperta{background:var(--mint)}
+.vai{margin-top:8px;border:1px solid var(--line);background:var(--card);border-radius:7px;padding:6px 12px;font-weight:600;font-size:13px;min-height:36px}
 .ora-nota{font-size:12px;color:var(--muted);margin-top:10px}
 </style>
 <section id="servizioOra" class="panel" hidden aria-labelledby="t-ora">
   <div class="sectiontop"><div><h2 id="t-ora">Servizio ora</h2><p class="sub" id="oraSub">Lettura in corso…</p></div></div>
   <div class="kpis" id="oraKpi"></div>
-  <div style="max-height:420px;overflow:auto"><table class="ora-tab"><thead><tr><th>Linea</th><th>Corse previste</th><th>Mezzi osservati</th><th>Corse osservate</th><th>Corse effettive</th></tr></thead><tbody id="oraRighe"></tbody></table></div>
-  <p class="ora-nota"><b>Corse previste</b>: programmate nello statico GTFS di oggi fra partenza e arrivo a quest'ora. <b>Mezzi osservati</b>: matricole con posizione GPS degli ultimi 2 minuti. <b>Corse osservate</b>: corse previste il cui codice è dichiarato dal feed dei mezzi; i mezzi su corse fuori dal loro orario (in attesa di partire o in ritardo oltre l'arrivo programmato) sono indicati a parte. <b>Corse effettive (nostro metodo)</b>: corse previste con un mezzo che sta davvero sul percorso misurato: le osservate il cui mezzo è entro 40 m dal percorso della corsa dichiarata, più le corse ricostruite, cioè un mezzo della linea senza codice corsa che sta sul percorso di una corsa prevista non osservata, in un punto coerente con l'orario (da 5 minuti di anticipo a 20 di ritardo). È una stima nostra, separata da ciò che dichiara il feed. Una corsa prevista senza riscontro non è per forza soppressa.<br>Sulla mappa, con il servizio ora aperto: <span style="color:#087c78">●</span> corsa osservata e mezzo sul percorso · <span style="color:#c0392b">●</span> corsa osservata ma mezzo fuori percorso · <span style="color:#e8a317">●</span> corsa ricostruita · <span style="color:#8a939d">●</span> mezzo senza corsa. Tocca una riga della tabella per aprire la linea.</p>
+  <div style="max-height:420px;overflow:auto"><table class="ora-tab"><thead><tr><th>Linea</th><th>Mezzi previsti</th><th>Mezzi osservati</th><th>Corse osservate</th><th>Corse effettive</th><th>In anticipo</th><th>In orario</th><th>In ritardo</th><th>Scarto mediano</th></tr></thead><tbody id="oraRighe"></tbody></table></div>
+  <p class="ora-nota"><b>Corse previste</b>: programmate nello statico GTFS di oggi fra partenza e arrivo a quest'ora. <b>Mezzi osservati</b>: matricole con posizione GPS degli ultimi 2 minuti. <b>Corse osservate</b>: corse previste il cui codice è dichiarato dal feed dei mezzi; i mezzi su corse fuori dal loro orario (in attesa di partire o in ritardo oltre l'arrivo programmato) sono indicati a parte. <b>Corse effettive (nostro metodo)</b>: corse previste con un mezzo che sta davvero sul percorso misurato: le osservate il cui mezzo è entro 40 m dal percorso della corsa dichiarata, più le corse ricostruite, cioè un mezzo della linea senza codice corsa che sta sul percorso di una corsa prevista non osservata, in un punto coerente con l'orario (da 5 minuti di anticipo a 20 di ritardo). È una stima nostra, separata da ciò che dichiara il feed. Una corsa prevista senza riscontro non è per forza soppressa.<br>Sulla mappa, con il servizio ora aperto: <span style="color:#087c78">●</span> corsa osservata e mezzo sul percorso · <span style="color:#c0392b">●</span> corsa osservata ma mezzo fuori percorso · <span style="color:#e8a317">●</span> corsa ricostruita · <span style="color:#8a939d">●</span> mezzo senza corsa. Tocca una riga della tabella per vedere i mezzi della linea.<br><b>Mezzi previsti</b>: corse programmate in esercizio adesso, un mezzo per corsa. <b>Anticipi e ritardi</b> si misurano sul percorso ricostruito della variante: la posizione del mezzo si colloca sul percorso misurato con il GPS e si confronta con l'ora programmata di passaggio in quel punto, interpolata fra le fermate. Sui percorsi ad anello si sceglie la collocazione con lo scarto minore. Si misurano solo i mezzi su corse già partite, osservate con il mezzo sul percorso o ricostruite. <b>In orario</b>: da 1 minuto di anticipo a 5 di ritardo; oltre, in anticipo o in ritardo. Le corse ricostruite, per costruzione, hanno uno scarto fra 5 minuti di anticipo e 20 di ritardo.</p>
 </section>
 <section class="kpis" id="kpis" aria-label="Indicatori"></section>
 
@@ -338,6 +343,13 @@ function disegna(adatta) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const fmt = v => v == null ? '—' : String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const SOGLIA = {anticipo_s: 60, ritardo_s: 300};   // in orario: da 1 minuto di anticipo a 5 di ritardo
+const misurabile = m => m.scarto_s != null && m.fase === 'in_corsa' && ((m.stato === 'visto' && m.sul_percorso) || m.stato === 'ricostruito');
+const classe = sc => sc < -SOGLIA.anticipo_s ? 'anticipo' : sc > SOGLIA.ritardo_s ? 'ritardo' : 'orario';
+const mediana = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
+const minuti = sc => sc == null ? '—' : (sc > 0 ? '+' : sc < 0 ? '−' : '') + (Math.abs(sc) / 60).toFixed(1).replace('.', ',') + ' min';
+const COLC = {anticipo: '#2f7de1', orario: '#087c78', ritardo: '#c0392b'};
+let aperte = new Set();
 const hm = s => { if (s == null) return '—'; s = Math.round(s / 60); return String(Math.floor(s / 60) % 24).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 let prog = null, oss = null, timer = null, aperto = false;
 $('btnOra').addEventListener('click', () => {
@@ -360,14 +372,16 @@ async function leggi() {
   } catch (e) { $('oraSub').textContent = e.message || String(e); }
 }
 function disegna() {
-  const t = oss.ultima_lettura_s, linea = new Map(), riga = l => { if (!linea.has(l)) linea.set(l, {prev: 0, mezzi: 0, oss: new Set(), eff: new Set()}); return linea.get(l); };
+  const t = oss.ultima_lettura_s, linea = new Map(), riga = l => { if (!linea.has(l)) linea.set(l, {prev: 0, mezzi: 0, oss: new Set(), eff: new Set(), sc: [], lista: []}); return linea.get(l); };
   const lineaVar = new Map(prog.varianti.map(v => [v[0], v[1]]));
   let prev = 0; const inCorso = new Set();
   prog.corse.forEach(([pid, s, e], i) => { if (s <= t && e > t) { prev++; inCorso.add(i); riga(lineaVar.get(pid)).prev++; } });
   const osservate = new Set(), effettive = new Set(); let ricostruite = 0, fuori = 0;
   const altre = new Set();   // corse dichiarate o ricostruite fuori dal loro orario (in attesa di partire o oltre l'arrivo)
+  const tutti = [];
   for (const m of oss.mezzi || []) {
-    if (m.linea) riga(m.linea).mezzi++;
+    if (m.linea) { riga(m.linea).mezzi++; riga(m.linea).lista.push(m); }
+    if (misurabile(m)) { tutti.push(m.scarto_s); if (m.linea) riga(m.linea).sc.push(m.scarto_s); }
     if (m.corsa != null && !inCorso.has(m.corsa)) { if (m.stato === 'visto' || m.stato === 'ricostruito') altre.add(m.corsa); continue; }
     if (m.stato === 'visto') { osservate.add(m.corsa); riga(m.linea).oss.add(m.corsa); if (m.sul_percorso) { effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); } else fuori++; }
     if (m.stato === 'ricostruito') { ricostruite++; effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); }
@@ -379,13 +393,33 @@ function disegna() {
     ['Corse previste', fmt(prev), 'programmate fra partenza e arrivo adesso'],
     ['Mezzi osservati', fmt(mezzi), `con posizione GPS degli ultimi 2 minuti · ${fmt((oss.mezzi || []).filter(m => m.stato === 'non_abbinato' || m.stato === 'senza_linea').length)} senza corsa abbinata · ${fmt(altre.size)} su corse fuori dal loro orario (in attesa di partire o in ritardo oltre l'arrivo)`],
     ['Corse osservate', fmt(osservate.size) + pct(osservate.size, prev), 'fra le previste, codice corsa dichiarato dal feed dei mezzi'],
-    ['Corse effettive · nostro metodo', fmt(effettive.size) + pct(effettive.size, prev), `mezzo sul percorso misurato: ${fmt(effettive.size - ricostruite)} osservate confermate + ${fmt(ricostruite)} ricostruite · ${fmt(fuori)} osservate con il mezzo fuori percorso`]
+    ['Corse effettive · nostro metodo', fmt(effettive.size) + pct(effettive.size, prev), `mezzo sul percorso misurato: ${fmt(effettive.size - ricostruite)} osservate confermate + ${fmt(ricostruite)} ricostruite · ${fmt(fuori)} osservate con il mezzo fuori percorso`],
+    ['Puntualità adesso', tutti.length ? fmt(tutti.filter(x => classe(x) === 'orario').length) + ` <small>in orario su ${fmt(tutti.length)} misurati</small>` : '—',
+      tutti.length ? `${fmt(tutti.filter(x => classe(x) === 'anticipo').length)} in anticipo oltre 1 min · ${fmt(tutti.filter(x => classe(x) === 'ritardo').length)} in ritardo oltre 5 min · scarto mediano ${minuti(mediana(tutti))}` : 'nessun mezzo misurabile sul percorso']
   ].map(([a, b, c], i) => `<div class="kpi"${i === 3 ? ' style="border-top:3px solid #e8a317"' : ''}><label>${a}</label><strong>${b}</strong><small>${c}</small></div>`).join('');
+  const nomeF = id => (prog.fermate[id] || [0, 0, id])[2];
+  const ferm = new Map(prog.varianti.map(v => [v[0], v[4]]));
+  const fonte = m => m.stato === 'visto' ? (m.sul_percorso ? 'osservata' : 'osservata, mezzo fuori percorso') : m.stato === 'ricostruito' ? 'ricostruita' : 'nessuna corsa';
+  const dettaglio = r => {
+    const lista = [...r.lista].sort((a, b) => (b.scarto_s ?? -1e9) - (a.scarto_s ?? -1e9));
+    return `<tr class="det"><td colspan="9"><table class="ora-det"><thead><tr><th>Mezzo</th><th>Corsa</th><th>Fonte</th><th>Prossima fermata</th><th>Avanzamento</th><th>Scarto</th></tr></thead><tbody>` +
+      lista.map(m => { const c = m.corsa != null ? prog.corse[m.corsa] : null, f = c ? ferm.get(c[0]) : null;
+        const cl = misurabile(m) ? classe(m.scarto_s) : null;
+        return `<tr><td>${esc(m.id)}</td><td>${c ? hm(c[1]) + ' → ' + esc(nomeF(f[f.length - 1])) : '—'}</td><td>${fonte(m)}${m.fase === 'in_attesa' ? ' · in attesa di partire' : ''}</td>` +
+          `<td>${m.nome_prossima ? esc(m.nome_prossima) : '—'}</td><td>${m.progressiva_m != null ? Math.round(100 * m.progressiva_m / m.lunghezza_m) + '%' : '—'}</td>` +
+          `<td style="font-weight:700;color:${cl ? COLC[cl] : 'var(--muted)'}">${misurabile(m) ? minuti(m.scarto_s) : '—'}</td></tr>`; }).join('') +
+      `</tbody></table><button type="button" class="vai" data-l="${esc(r.l)}">Vedi la linea sulla mappa</button></td></tr>`;
+  };
   $('oraRighe').innerHTML = [...linea.entries()].filter(([l]) => l).sort((a, b) => a[0].localeCompare(b[0], 'it', {numeric: true}))
-    .map(([l, r]) => `<tr data-l="${esc(l)}"><td><b>${esc(l)}</b></td><td>${r.prev}</td><td>${r.mezzi}</td><td>${r.oss.size}</td><td><b>${r.eff.size}</b></td></tr>`).join('');
+    .map(([l, r]) => { r.l = l; const n = k => r.sc.filter(x => classe(x) === k).length;
+      return `<tr data-l="${esc(l)}" class="${aperte.has(l) ? 'aperta' : ''}"><td><b>${aperte.has(l) ? '▾' : '▸'} ${esc(l)}</b></td><td>${r.prev}</td><td>${r.mezzi}</td><td>${r.oss.size}</td><td><b>${r.eff.size}</b></td>` +
+        `<td style="color:${COLC.anticipo}">${n('anticipo') || ''}</td><td style="color:${COLC.orario}">${n('orario') || ''}</td><td style="color:${COLC.ritardo};font-weight:700">${n('ritardo') || ''}</td><td>${minuti(mediana(r.sc))}</td></tr>` +
+        (aperte.has(l) ? dettaglio(r) : ''); }).join('');
   window.__mezzi && window.__mezzi(oss.mezzi || []);
 }
-$('oraRighe').addEventListener('click', e => { const tr = e.target.closest('tr[data-l]'); if (tr) { const b = document.querySelector(`#fila button.route[data-l="${CSS.escape(tr.dataset.l)}"]`); if (b) { b.click(); document.getElementById('mappa').scrollIntoView({behavior: 'smooth'}); } } });
+$('oraRighe').addEventListener('click', e => {
+  const btn = e.target.closest('button.vai'); if (btn) { const b = document.querySelector(`#fila button.route[data-l="${CSS.escape(btn.dataset.l)}"]`); if (b) { b.click(); document.getElementById('mappa').scrollIntoView({behavior: 'smooth'}); } return; }
+  const r = e.target.closest('tr[data-l]'); if (r) { const l = r.dataset.l; aperte.has(l) ? aperte.delete(l) : aperte.add(l); disegna(); } });
 }
 </script>
 </body>

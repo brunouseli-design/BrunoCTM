@@ -172,6 +172,25 @@ def ora_programmata_a(P, ore, m):
         if m1 <= m <= m2 and m2 > m1: return t1 + (m - m1) / (m2 - m1) * (t2 - t1)
     return None
 
+def stima_posizione(P, ore, x, y, ts, corridoio, limiti=None):
+    """Sul percorso misurato: fra le posizioni del mezzo entro il corridoio (piu' d'una sugli anelli) sceglie quella con lo
+    scarto dall'orario piu' piccolo in valore assoluto. Ritorna (scarto_s, progressiva_m) oppure None.
+    Scarto = ora della posizione - ora programmata di passaggio in quel punto (interpolata fra le fermate): positivo = ritardo."""
+    best = None
+    for mm in posizioni_sul_percorso(P, x, y, corridoio):
+        tp = ora_programmata_a(P, ore, mm)
+        if tp is None: continue
+        sc = ts - tp
+        if limiti and not (-limiti[0] <= sc <= limiti[1]): continue
+        if best is None or abs(sc) < abs(best[0]): best = (sc, mm)
+    return best
+
+def prossima_fermata(P, fermate, mm):
+    for k, km in enumerate(P['km_f']):
+        if km is not None and km > mm + 5: return fermate[k], k
+    return fermate[-1], len(fermate) - 1
+
+
 # soglie del metodo, dichiarate
 RIC = {'corridoio_m': 40, 'anticipo_max_s': 300, 'ritardo_max_s': 1200, 'fresco_s': 120, 'finestra_prima_s': 600, 'finestra_dopo_s': 1200}
 
@@ -196,6 +215,7 @@ def aggiorna_programma():
         STATO['_vecchio_trip'] = prog['_trip']
     fer = {**prog['fermate']}
     prog['_percorsi'] = {v[0]: percorso_variante(v, fer) for v in prog['varianti']}
+    prog['_ferm'] = {v[0]: v[4] for v in prog['varianti']}
     LOG.info('programma %s: %d corse, %d varianti, %d con percorso misurato', prog['giornata'], len(prog['corse']), len(prog['varianti']),
              sum(1 for P in prog['_percorsi'].values() if P and P['misurato']))
 
@@ -251,7 +271,9 @@ def ricostruisci(prog, oss, m, mz, ora):
         if x and corse[x[0]][1] - RIC['finestra_prima_s'] <= t <= corse[x[0]][2] + RIC['finestra_dopo_s']:
             rec.update(corsa=x[0], stato='visto'); viste_ora.add(x[0])
             P = prog['_percorsi'].get(corse[x[0]][0])   # conferma: il mezzo sta sul percorso misurato della corsa dichiarata
-            rec['sul_percorso'] = bool(P and posizioni_sul_percorso(P, rec['lon'] * KX, rec['lat'] * KY, RIC['corridoio_m']))
+            pos = stima_posizione(P, prog['_ore'][x[0]], rec['lon'] * KX, rec['lat'] * KY, rec['ts'], RIC['corridoio_m']) if P else None
+            rec['sul_percorso'] = bool(P and (pos or posizioni_sul_percorso(P, rec['lon'] * KX, rec['lat'] * KY, RIC['corridoio_m'])))
+            if pos: completa(rec, P, prog, x[0], pos)
         mezzi.append(rec)
     candidati = []
     for k, rec in enumerate(mezzi):
@@ -272,10 +294,24 @@ def ricostruisci(prog, oss, m, mz, ora):
     for _, k, i, sc in sorted(candidati):
         if k in usati_m or i in usate_c: continue
         usati_m.add(k); usate_c.add(i); mezzi[k].update(corsa=i, stato='ricostruito', scarto_s=int(sc))
+        P = prog['_percorsi'].get(corse[i][0])
+        pos = stima_posizione(P, prog['_ore'][i], mezzi[k]['lon'] * KX, mezzi[k]['lat'] * KY, mezzi[k]['ts'], RIC['corridoio_m'], (RIC['anticipo_max_s'], RIC['ritardo_max_s']))
+        if pos: completa(mezzi[k], P, prog, i, pos)
         r = oss['ric'].get(i); tt = mezzi[k]['ts']
         if r is None: oss['ric'][i] = [i, tt, tt, 1]
         else: r[1] = min(r[1], tt); r[2] = max(r[2], tt); r[3] += 1
     oss['mezzi'] = mezzi
+
+
+def completa(rec, P, prog, i, pos):
+    """Scarto dall'orario, avanzamento e prossima fermata del mezzo sulla sua corsa."""
+    sc, mm = pos
+    pid = prog['corse'][i][0]
+    ferm = next(v[4] for v in prog['varianti'] if v[0] == pid) if '_ferm' not in prog else prog['_ferm'][pid]
+    f, k = prossima_fermata(P, ferm, mm)
+    rec.update(scarto_s=int(sc), progressiva_m=int(mm), lunghezza_m=int(P['prog'][-1]), prossima_fermata=f,
+               nome_prossima=(prog['fermate'].get(f) or [0, 0, f])[2],
+               fase='in_attesa' if rec['ts'] < prog['corse'][i][1] else 'in_corsa')
 
 
 def ciclo():
