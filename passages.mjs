@@ -3,14 +3,14 @@ const MAX_AGE=120,SLOTS=24,SPAN=300;
 const fresh=(t,n)=>Number.isFinite(t)&&n-t>=-60&&n-t<=MAX_AGE;
 const dist=(a,b)=>{const rad=x=>x*Math.PI/180,x=rad(b.lat-a.lat),y=rad(b.lon-a.lon),h=Math.sin(x/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(y/2)**2;return 12742000*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)));};
 export function forecastPassages(schedules,states,q,now){
- const vp=states['vehicle-positions']?.feed,tu=states['trip-updates']?.feed,vehicles=new Map(),updates=new Map(),directions=new Map(),rows=[];
+ const vp=states['vehicle-positions']?.feed,tu=states['trip-updates']?.feed,vehicles=new Map(),updates=new Map(),directions=new Map(),rows=[],later=[];
  if(fresh(vp?.timestamp,now))for(const v of vp.entities??[]){if(!fresh(v.timestamp??vp.timestamp,now)||![v.lat,v.lon].every(Number.isFinite))continue;const m=resolveTrip(v.trip,schedules,v.timestamp??vp.timestamp).match;if(m)vehicles.set(m.key,v);}
  if(fresh(tu?.timestamp,now))for(const u of tu.entities??[]){if(!fresh(u.timestamp??tu.timestamp,now))continue;const m=resolveTrip(u.trip,schedules,u.timestamp??tu.timestamp).match;if(m)updates.set(m.key,u);}
  for(const s of schedules)for(const [id,t] of Object.entries(s.trips??{})){
   if(t.r!==q.line)continue;const dest=t.destination||s.stops?.[t.s.at(-1)?.[1]]?.name||'Destinazione non disponibile',direction=String(t.direction??''),group=direction+'|'+dest;
   const visits=t.s.map((x,i)=>({x,i})).filter(({x})=>x[1]===q.stop);if(!visits.length)continue;directions.set(group,{id:group,direction,destination:dest});if(q.direction&&q.direction!==group)continue;
   const key=s.date+'|'+id,v=vehicles.get(key),u=updates.get(key),located=v?locateVehicle(v,t,s.stops):null;
-  for(const {x,i} of visits){const planned=s.baseEpoch+(i===0?(x[3]??x[2]):(x[2]??x[3]));if(!Number.isFinite(planned)||planned<now-900||planned>now+5400)continue;
+  for(const {x,i} of visits){const planned=s.baseEpoch+(i===0?(x[3]??x[2]):(x[2]??x[3]));if(!Number.isFinite(planned)||planned<now-900)continue;if(planned>now+5400){if(planned<=now+20*3600&&i<t.s.length-1)later.push({key:key+'|'+x[0],serviceDate:s.date,trip:id,seq:x[0],line:t.r,stop:q.stop,group,direction,destination:dest,planned,predicted:null,basis:'scheduled_later',reason:null,delay:null,label:null,positionAt:null,positionStop:null,anchor:null,window:null});continue;}
    const repeated=visits.length>1;const matchStop=a=>a.seq!=null?a.seq===x[0]&&(!a.id||a.id===x[1]):!repeated&&a.id===x[1];const target=u?.stops?.find(matchStop);
    let at=null,basis='scheduled',anchor=null,reason=null;
    const cancelled=u?.trip?.relationship===3,skipped=target?.relationship===1;
@@ -29,6 +29,9 @@ export function forecastPassages(schedules,states,q,now){
    rows.push({key:key+'|'+x[0],serviceDate:s.date,trip:id,seq:x[0],line:t.r,stop:q.stop,group,direction,destination:dest,planned,predicted:at,basis,reason,delay:delta,label:v?.label||null,positionAt:v?.timestamp??null,positionStop:located?.currentStop?.name??located?.nextStop?.name??null,anchor:anchor?{stop:anchor.stop,delay:anchor.delay}:null,window:at!==null&&basis==='derived'?[at-60,at+120]:null});
   }
  }
+ // Con meno di 3 passaggi entro 90 minuti (sera, linee poco frequenti) si completano le 3 schede con le corse successive da orario.
+ later.sort((a,b)=>a.planned-b.planned);
+ for(const g of new Set([...rows,...later].map(r=>r.group))){let n=rows.filter(r=>r.group===g&&(r.predicted??r.planned)>=now-15).length;for(const r of later){if(n>=3)break;if(r.group===g){rows.push(r);n++;}}}
  rows.sort((a,b)=>(a.predicted??a.planned)-(b.predicted??b.planned));
  return {now,line:q.line,stop:q.stop,stopName:schedules.map(s=>s.stops?.[q.stop]?.name).find(Boolean)||q.stop,directions:[...directions.values()],rows:rows.slice(0,12),feeds:Object.fromEntries([['vehicle-positions',vp],['trip-updates',tu]].map(([k,f])=>[k,{timestamp:f?.timestamp??null,fresh:fresh(f?.timestamp,now),error:states[k]?.error??null}])),method:'Previsione alla fermata se disponibile; altrimenti orario statico + scarto del prossimo evento a monte della stessa corsa. Finestra prudenziale, non intervallo statistico calibrato.'};
 }
