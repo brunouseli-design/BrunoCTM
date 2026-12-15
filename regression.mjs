@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {validDay,baseForDay,resolveTrip,validateSchedule,validateHistory,compute,applyHistory,storeSchedule,storeHistory} from './backend.mjs';
+const make=(date,a=3600,b=7200)=>({date,baseEpoch:baseForDay(date),trips:{X:{r:'1N',a,b,s:[[1,'A',a,a],[2,'B',b,b]]}},stops:{A:{name:'A',lat:39.2,lon:9.1},B:{name:'B',lat:39.21,lon:9.1}}});
+assert(!validDay('2026-02-30'));assert(validDay('2026-11-22'));
+let s=make('2026-11-07',88200,90900),next=make('2026-11-08',36000,40000);let stamp=s.baseEpoch+89000;
+assert.equal(resolveTrip({id:'X',date:'20261107'},[s,next],stamp).match.serviceDate,s.date);
+assert.equal(resolveTrip({id:'X',date:'20261108',startTime:'00:30:00'},[s,next],stamp).match.serviceDate,s.date);
+assert.equal(resolveTrip({id:'X',date:''},[s,next],stamp).match.serviceDate,s.date);
+next=make('2026-11-08',0,3600);assert.equal(resolveTrip({id:'X',date:''},[s,next],stamp).reason,'ambiguous_day');
+assert(validateSchedule(make('2026-11-22'),baseForDay('2026-11-22')));assert(!validateSchedule({...s,baseEpoch:s.baseEpoch+3600}));
+s=make('2026-11-10');stamp=s.baseEpoch+6000;let h={serviceDate:s.date,generatedAt:stamp,asOf:stamp,lastUsablePositionAt:stamp-400,completions:{},approaches:{X:{at:stamp,basis:'gps_approach_only'}},routes:{'1N':{seenTrips:1}},trips:{},quality:{},finished:false};
+let d=applyHistory(s,compute(s,{},stamp),h);assert.equal(d.progressive.historyStale,true);assert.equal(d.progressive.readerStale,false);assert.equal(d.progressive.actualCompleted,0);assert.equal(d.progressive.gpsApproaches,1);
+assert(!validateHistory({...h,asOf:stamp+1000},s,stamp));assert(!validateHistory({...h,completions:{X:{at:s.baseEpoch-1}}},s,stamp));
+h={...h,completions:{X:{at:stamp,basis:'rt_final_confirmed_v2'}}};assert.equal(applyHistory(s,compute(s,{},stamp),h).progressive.actualCompleted,1);
+const mem=new Map();const env={BUCKET:{get:async k=>mem.has(k)?{json:async()=>JSON.parse(mem.get(k))}:null,put:async(k,v)=>mem.set(k,v)}};
+assert.equal((await storeSchedule(new Request('https://x',{method:'POST',body:JSON.stringify(s)}),env)).status,200);
+assert.equal((await storeHistory(new Request('https://x',{method:'POST',body:JSON.stringify(h)}),env)).status,200);
+assert.equal((await storeHistory(new Request('https://x',{method:'POST',body:JSON.stringify({...h,completions:{oops:{at:stamp}}})}),env)).status,400);
+console.log('PASS JS: midnight, repeated IDs, missing dates, continuous dates, stale history/active reader, strict payloads, arrival categories');
+
+assert.equal(baseForDay('2026-03-29'),Date.parse('2026-03-28T23:00:00Z')/1000);assert.equal(baseForDay('2026-10-25'),Date.parse('2026-10-24T22:00:00Z')/1000);console.log('PASS: mezzanotte Europe/Rome coerente con Python ai cambi ora');
+const {snapshotWithHistory}=await import('./backend.mjs');
+mem.set('history/'+s.date+'.json',JSON.stringify({...h,cancellations:[{serviceDate:s.date,trip:'X',route:'1N',timestamp:stamp}]}));
+const networkFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('QA offline');};
+const cancellationView=await snapshotWithHistory(s,env);globalThis.fetch=networkFetch;
+assert.equal(cancellationView.tripDetails[0].explicitCancellation,true);
+console.log('PASS: cancellazione archiviata presente anche nel dettaglio corsa');

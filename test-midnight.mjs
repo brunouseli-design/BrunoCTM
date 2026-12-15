@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {liveSchedule,currentSchedule} from './backend.mjs';
+const base=Date.parse('2026-11-21T00:00:00+01:00')/1000;
+const prior={date:'2026-11-21',baseEpoch:base,trips:{n:{b:98400}}};
+const next={date:'2026-11-22',baseEpoch:base+86400,trips:{}};
+const env={BUCKET:{get:async key=>key.includes('2026-11-22')?{json:async()=>next}:null}};
+assert.equal((await liveSchedule(env,prior,base+90000)).date,prior.date);
+assert.equal((await liveSchedule(env,prior,base+100200)).date,next.date);
+await assert.rejects(currentSchedule({BUCKET:{get:async()=>null}},prior,'2026-11-22'),/non ancora disponibile/);
+console.log('PASS mezzanotte: notturne e buffer preservati, cambio esatto, data esplicita mai sostituita');

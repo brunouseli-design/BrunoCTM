@@ -1,0 +1,164 @@
+{
+  "source": "Report AVM CTM 5 novembre 2026, tabella Tutti i modelli in servizio, pagina stampata 33/65",
+  "method": "Abbinamento agli intervalli dichiarati dal report; non certificazione tecnica indipendente. E440 escluso per discrepanza interna. Lunghezze nominali riportate nel documento.",
+  "ranges": [
+    {
+      "prefix": "E",
+      "first": 600,
+      "last": 679,
+      "brand": "Solaris",
+      "model": "Urbino 12 electric (pantografo)",
+      "lengthMeters": 12
+    },
+    {
+      "prefix": "E",
+      "first": 101,
+      "last": 146,
+      "brand": "Iveco",
+      "model": "E-Way",
+      "lengthMeters": 10.7
+    },
+    {
+      "prefix": "E",
+      "first": 420,
+      "last": 439,
+      "brand": "Solaris",
+      "model": "Urbino 12 electric",
+      "lengthMeters": 12
+    },
+    {
+      "prefix": "E",
+      "first": 831,
+      "last": 846,
+      "brand": "Solaris",
+      "model": "Urbino 18 electric",
+      "lengthMeters": 18
+    },
+    {
+      "prefix": "E",
+      "first": 680,
+      "last": 690,
+      "brand": "Otokar",
+      "model": "e-Kent C",
+      "lengthMeters": 12
+    },
+    {
+      "prefix": "E",
+      "first": 1,
+      "last": 11,
+      "brand": "Rampini",
+      "model": "E60",
+      "lengthMeters": 6
+    },
+    {
+      "prefix": "E",
+      "first": 12,
+      "last": 18,
+      "brand": "Otokar",
+      "model": "e-Centro",
+      "lengthMeters": 6.6
+    },
+    {
+      "prefix": "E",
+      "first": 72,
+      "last": 75,
+      "brand": "Karsan",
+      "model": "e-ATAK",
+      "lengthMeters": 8
+    },
+    {
+      "prefix": "",
+      "first": 701,
+      "last": 718,
+      "brand": "Solaris",
+      "model": "Trollino 12",
+      "lengthMeters": 12
+    },
+    {
+      "prefix": "",
+      "first": 901,
+      "last": 903,
+      "brand": "Solaris",
+      "model": "Urbino 12 hydrogen",
+      "lengthMeters": 12
+    },
+    {
+      "prefix": "",
+      "first": 300,
+      "last": 407,
+      "brand": "Mercedes",
+      "model": "Citaro",
+      "lengthMeters": 12
+    },
+    {
+      "prefix": "",
+      "first": 537,
+      "last": 564,
+      "brand": "Iveco",
+      "model": "Urbanway 12",
+      "lengthMeters": 12
+    },
+    {
+      "prefix": "",
+      "first": 254,
+      "last": 280,
+      "brand": "Mercedes",
+      "model": "Citaro K",
+      "lengthMeters": 10.5
+    },
+    {
+      "prefix": "",
+      "first": 233,
+      "last": 241,
+      "brand": "Menarinibus",
+      "model": "Vivacity 9",
+      "lengthMeters": 9
+    },
+    {
+      "prefix": "",
+      "first": 189,
+      "last": 195,
+      "brand": "Mercedes",
+      "model": "Sprinter City",
+      "lengthMeters": 7
+    },
+    {
+      "prefix": "",
+      "first": 824,
+      "last": 825,
+      "brand": "Iveco",
+      "model": "Urbanway 18 Hybrid",
+      "lengthMeters": 18
+    }
+  ],
+  "overrides": {
+    "E100": {
+      "brand": "Iveco",
+      "model": "E-Way",
+      "lengthMeters": 10.7,
+      "source": "Confermato dall’utente il 7 novembre 2026",
+      "method": "Conferma esplicita per questa matricola"
+    },
+    "222": {
+      "brand": "Menarinibus",
+      "model": "Vivacity 9",
+      "lengthMeters": 9,
+      "source": "Confermato dall’utente il 7 novembre 2026",
+      "method": "Conferma esplicita per questa matricola"
+    },
+    "237": {
+      "brand": "Menarinibus",
+      "model": "Vivacity 9",
+      "lengthMeters": 9,
+      "source": "Confermato dall’utente l’8 novembre 2026: vetture osservate sulla linea 10",
+      "method": "Conferma esplicita per matricola; valida anche su altre linee"
+    },
+    "241": {
+      "brand": "Menarinibus",
+      "model": "Vivacity 9",
+      "lengthMeters": 9,
+      "source": "Confermato dall’utente l’8 novembre 2026: vetture osservate sulla linea 10",
+      "method": "Conferma esplicita per matricola; valida anche su altre linee"
+    }
+  }
+}

@@ -1,0 +1,3 @@
+# Release 30 · Totale veicoli in linea per trazione
+Riquadro accanto ad Aggiorna nella vista Mezzi in linea per trazione. Usa la lunghezza dell'elenco già deduplicato da liveVehicles(): tutte le trazioni, nessuna dipendenza dal filtro della trazione selezionata, solo matricole identificabili con GPS fresco secondo la regola esistente (120 secondi). Dato iniziale non disponibile distinto da zero. Aggiornamento con la stessa fotografia della vista, automatico e manuale. Nessuna modifica a formule, lettori, raccolta o archivi.
+Backup precedente: commit cb605531d1a67d853589704f5b493cb292adb7cc e versione Sites 114, oltre alla copia sorgenti prima delle modifiche in traction-total-27/backup-prima-totale.tar.gz.

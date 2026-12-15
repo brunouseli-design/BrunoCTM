@@ -1,0 +1,24 @@
+import {currentSchedule,romeDay} from './backend.mjs';
+const vtReply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
+const vtRead=async(b,k)=>{const o=await b.get(k);return o?o.json():null;};
+export function vehicleTrackKey(day,label){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day+'T12:00:00Z'))||new Date(day+'T12:00:00Z').toISOString().slice(0,10)!==day||day<'2026-11-07'||day>'2026-12-31'||day>romeDay()||! /^(E\d{1,8}|\d{1,8})$/.test(label))throw Error('Matricola o giornata non valida.');
+ return day+'/'+label;
+}
+export async function vehicleTrackApi(request,env,fallback){
+ if(request.method!=='GET')return vtReply({error:'Metodo non consentito'},405);const u=new URL(request.url),day=u.searchParams.get('day')||romeDay(),label=(u.searchParams.get('label')||'').trim().toUpperCase();let id;try{id=vehicleTrackKey(day,label);}catch(e){return vtReply({error:e.message},400);}
+ const b=env?.BUCKET;if(!b)return vtReply({error:'Archivio non disponibile'},503);const now=Date.now()/1000,value=await vtRead(b,'vehicle-track/v1/results/'+id+'.json'),heartbeat=await vtRead(b,'vehicle-track/v1/reader.json'),failure=await vtRead(b,'vehicle-track/v1/failure/'+id+'.json');
+ const failed=failure&&failure.generatedAt>(value?.generatedAt||0),stale=(!value||!value.complete&&now-value.generatedAt>120)&&(!failed||now-failure.generatedAt>120);
+ if(stale){const key='vehicle-track/v1/jobs/'+id+'.json';if(!await vtRead(b,key)){const jobs=await b.list({prefix:'vehicle-track/v1/jobs/',limit:11});if(jobs.objects.length>=10)return vtReply({error:'Altre ricostruzioni sono in attesa. Riprova fra poco.'},429);await b.put(key,JSON.stringify({day,label,requestedAt:now}));}}
+ const ordinary=[],seen=new Set();let staticAvailable=true;
+ try{const schedule=await currentSchedule(env,fallback,day);for(const point of value?.points||[]){const trip=schedule.trips[point.trip],shape=trip&&schedule.shapes?.[trip.shapeId];if(!shape||seen.has(trip.shapeId+'|'+point.line))continue;seen.add(trip.shapeId+'|'+point.line);ordinary.push({line:point.line,shapeId:trip.shapeId,points:shape});}}catch{staticAvailable=false;}
+ return vtReply({day,label,today:day===romeDay(),status:failed?'error':value?.status||'queued',error:failed?failure.error:null,refreshing:stale,readerAvailable:!!heartbeat&&now-heartbeat.at<150,complete:!!value?.complete,generatedAt:value?.generatedAt??null,progress:value?.progress??null,quality:value?.quality??null,points:value?.points||[],ordinary,staticAvailable,method:'GPS archiviati della matricola e giornata selezionate, deduplicati per timestamp. Linea e corsa dall’associazione AVM verificata sullo statico congelato. Collegamenti schematici solo entro 90 s, nella stessa corsa e linea e sotto 100 km/h. Le lacune e i cambi corsa restano interrotti. Il rosso tratteggiato è il percorso programmato, non una ricostruzione dei tratti GPS mancanti. Nessuna deduzione di ingresso in deposito, sosta, fermata o apertura porte.'});
+}
+export async function vehicleTrackWorkApi(request,env){
+ const b=env?.BUCKET;if(!b)return vtReply({error:'Archivio non disponibile'},503);
+ if(request.method==='GET'){await b.put('vehicle-track/v1/reader.json',JSON.stringify({at:Date.now()/1000}));const list=await b.list({prefix:'vehicle-track/v1/jobs/',limit:10}),jobs=(await Promise.all(list.objects.map(o=>vtRead(b,o.key)))).filter(Boolean);return vtReply({jobs:jobs.sort((a,b)=>a.requestedAt-b.requestedAt).slice(0,1)});}
+ if(request.method!=='POST')return vtReply({error:'Metodo non consentito'},405);const raw=await request.text();if(raw.length>5000000)return vtReply({error:'Traccia troppo grande'},413);let v,id;try{v=JSON.parse(raw);id=vehicleTrackKey(v.day,v.label);}catch{return vtReply({error:'Identificativo non valido'},400);}
+ if(v.schema!==1||!['ready','processing','error'].includes(v.status)||!Number.isFinite(v.generatedAt)||Math.abs(Date.now()/1000-v.generatedAt)>300||!Array.isArray(v.points)||v.points.length>20000||!v.points.every((p,i)=>[p.at,p.lat,p.lon].every(Number.isFinite)&&p.lat>=38&&p.lat<=41&&p.lon>=7&&p.lon<=11&&typeof p.trip==='string'&&typeof p.line==='string'&&p.trip.length<=160&&p.line.length<=80&&p.at<=v.generatedAt+60&&(!i||p.at>v.points[i-1].at)))return vtReply({error:'Traccia non valida'},400);
+ if(!await vtRead(b,'vehicle-track/v1/jobs/'+id+'.json'))return vtReply({error:'Ricostruzione non richiesta'},409);const key='vehicle-track/v1/results/'+id+'.json',old=await vtRead(b,key);if(old?.generatedAt>v.generatedAt)return vtReply({status:'older_result_ignored'});
+ await b.put(v.status==='error'?'vehicle-track/v1/failure/'+id+'.json':key,raw);await b.put('vehicle-track/v1/reader.json',JSON.stringify({at:Date.now()/1000}));if(v.status!=='processing')await b.delete('vehicle-track/v1/jobs/'+id+'.json');return vtReply({status:'stored'});
+}

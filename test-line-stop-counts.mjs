@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import {lineStopCounts} from './backend.mjs';
+const t=(ids,d)=>({s:ids.map((x,i)=>[i,x,0,0]),direction:d});const stops={A:{name:'Alfa'},D:{name:'Delta'}};
+let c=lineStopCounts([t(['A','B','D'],0),t(['D','C','A'],1),t(['A','X','B','D'],0)],stops);
+assert.equal(c.total,7);assert.equal(c.uniqueTotal,5);assert.equal(c.total,c.directions.reduce((n,d)=>n+d.total,0));assert.equal(c.circular,false);assert.deepEqual(c.directions.map(d=>d.total),[4,3]);assert.equal(c.directions[0].label,'verso Delta');
+c=lineStopCounts([t(['A','B','D'],0),t(['A','B','D'],0),t(['A','B'],0),t(['D','C','A'],1)],{...stops,B:{name:'Beta'}});assert.match(c.directions[0].label,/verso Delta.*varianti verso Beta/);assert(!c.directions.some(d=>/direzione [01]/.test(d.label)));assert.equal(c.total,c.directions.reduce((n,d)=>n+d.total,0));
+c=lineStopCounts([t(['A','B','C','A'],0),t(['B','C','A'],0)],stops);assert.equal(c.circular,true);assert.equal(c.total,3);assert.deepEqual(c.directions,[]);
+c=lineStopCounts([t(['A','B','A'],0),t(['Q','X'],1)],stops);assert.equal(c.circular,false);
+c=lineStopCounts([t(['A','B','D']),t(['D','C','A'])],stops);assert.equal(c.directions.length,2);assert.equal(c.directions[0].basis,'static_terminal');
+c=lineStopCounts([t(['A','B']),t(['B','C']),t(['C','D'])],stops);assert.equal(c.directionUnavailable,true);assert.deepEqual(c.directions,[]);
+assert.equal(lineStopCounts([]),null);assert.equal(lineStopCounts([t([])]),null);
+const html=fs.readFileSync('dashboard.html','utf8'),code=html.slice(html.indexOf('function lineStopDescription('),html.indexOf('function renderRows()'));const ctx=vm.createContext({});vm.runInContext(code,ctx);
+assert.equal(vm.runInContext('lineStopDescription({stopCounts:{total:3,circular:true,directions:[]}})',ctx),'Fermate totali: 3 · percorso circolare');
+assert.equal(vm.runInContext('lineStopDescription({})',ctx),'Numero fermate non disponibile');
+console.log('PASS fermate: unione varianti, capolinea condivisi, versi separati, anello e parziali, dati incompleti');

@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {wrAnalyze,wrDates,wrGroups} from './wait-regularity.mjs';
+const base=Date.parse('2026-11-19T08:00:00+01:00')/1000,group=JSON.stringify(['0','Nord']);
+const row=(trip,p,t,seq=1,extra={})=>({trip,seq,line:'8',direction:'0',destination:'Nord',planned:base+p,observations:t==null?[]:[{at:base+t,label:'E110',basis:'gps_near_stop',distance:3}],...extra});
+const day=rows=>({day:'2026-11-19',now:base+100000,complete:true,status:'ready',quality:{requestGaps:0,emptyFiles:0,staleFiles:0,unreadableFiles:0},rows});
+let v=day([row('a',0,0),row('b',600,600),row('c',1200,1800)]),original=JSON.stringify(v),a=wrAnalyze([v],'8',group);
+assert.equal(a.mean,900);assert.equal(a.max,1200);assert.equal(a.intervals.length,2);assert.equal(a.planned[1].seconds,600);assert.equal(a.hours[0].count,2);assert.equal(JSON.stringify(v),original);
+a=wrAnalyze([day([row('a',0,0),row('b',600,null),row('c',1200,1200)])],'8',group);assert.equal(a.mean,null);assert.equal(a.intervals[0].missing,1);assert.equal(a.missing,1);
+const amb=row('b',600,600);amb.observations.push({...amb.observations[0],label:'E640'});a=wrAnalyze([day([row('a',0,0),amb,row('c',1200,1200)])],'8',group);assert.equal(a.ambiguous,1);assert.equal(a.mean,null);
+a=wrAnalyze([day([row('a',0,900),row('b',600,600)])],'8',group);assert.equal(a.mean,null);assert(a.intervals[0].reordered);
+a=wrAnalyze([day([row('a',0,0)]),{...day([row('z',86400,86400)]),day:'2026-11-20'}],'8',group);assert.equal(a.intervals.length,0);
+a=wrAnalyze([day([row('a',0,0,1),row('a',300,300,9),row('b',600,600,1),row('b',900,900,9)])],'8',group);assert.equal(a.mean,600);assert.equal(a.intervals.length,2);assert.deepEqual(a.intervals.map(i=>i.occurrence),[1,2]);
+a=wrAnalyze([day([row('a',0,0),row('b',600,600,1,{direction:'1'}),row('c',1200,1200,1,{destination:'Sud'})])],'8',group);assert.equal(a.intervals.length,0);assert.equal(a.groups.length,3);
+a=wrAnalyze([{...v,quality:{requestGaps:2},complete:false}],'8',group);assert(a.intervals.every(i=>i.coverageIssue&&i.partial));
+a=wrAnalyze([day([row('late',57600,57600),row('night',58200,58200)])],'8',group);assert.equal(a.mean,600);assert.equal(a.hours[0].hour,'00');
+assert.deepEqual(wrDates('2026-11-27','2026-11-27','2026-11-27'),['2026-11-27']);assert.equal(wrDates('2026-11-07','2026-12-31','2026-12-31').length,55);for(const x of [['2026-11-30','2026-11-29'],['2026-11-31','2026-11-31'],['2026-11-28','2026-11-28'],['2026-11-06','2026-11-07']])assert.throws(()=>wrDates(...x,'2026-11-27'));
+const html=fs.readFileSync('dashboard.html','utf8');assert(html.indexOf('<h2 id="view-mappa"')<html.indexOf('<h2 id="view-attesa-regolarita"'));assert(html.indexOf('<h2 id="view-attesa-regolarita"')<html.indexOf('<h2 id="view-corse"'));const worker=await import('./worker/index.js');const response=await worker.default.fetch(new Request('https://x/'));const page=await response.text();assert(page.includes('function wrAnalyze('));assert(page.includes("el('Form').onsubmit"));assert(page.includes('Release n. 32'));assert.equal((page.match(/id="wrForm"/g)||[]).length,1);console.log('PASS attesa/regolarità: intervalli, assenze, ambiguità, ordine, giornate separate, anelli, direzioni, qualità, notturne, date, integrazione e posizione vista.');

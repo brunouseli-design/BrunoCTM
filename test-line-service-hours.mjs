@@ -1,0 +1,10 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+import {compute} from './backend.mjs';
+const base=JSON.parse(fs.readFileSync('schedule.json','utf8')),sample=Object.values(base.trips)[0];
+const schedule={...base,trips:{late:{...sample,r:'TEST',a:23*3600,b:25*3600+600},early:{...sample,r:'TEST',a:5*3600,b:6*3600},middle:{...sample,r:'TEST',a:10*3600,b:11*3600},other:{...sample,r:'OTHER',a:7*3600,b:8*3600}}};
+const r=compute(schedule,{},base.baseEpoch+12*3600).routes;
+assert.equal(r.find(x=>x.id==='TEST').scheduledStart,18000);assert.equal(r.find(x=>x.id==='TEST').scheduledEnd,90600);assert.equal(r.find(x=>x.id==='OTHER').scheduledStart,25200);assert.equal(r.find(x=>x.id==='OTHER').scheduledEnd,28800);
+const html=fs.readFileSync('dashboard.html','utf8'),helper=html.slice(html.indexOf('function lineServiceHours('),html.indexOf('function renderRows()'));
+const gt=html.slice(html.indexOf('const gt='),html.indexOf('const delta='));const ctx=vm.createContext({});vm.runInContext(gt+helper,ctx);
+assert.equal(vm.runInContext('lineServiceHours({scheduledStart:18000,scheduledEnd:90600})',ctx),'Programma · inizio 05:00 · fine +1g 01:10');assert.equal(vm.runInContext('lineServiceHours({})',ctx),'Orari di programma non disponibili');assert.equal(vm.runInContext('lineServiceHours({scheduledStart:0,scheduledEnd:3600})',ctx),'Programma · inizio 00:00 · fine 01:00');
+console.log('PASS orari di linea: estremi giornalieri, linee separate, coda notturna, mezzanotte, dati mancanti');

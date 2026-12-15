@@ -1,0 +1,27 @@
+{
+  "name": "ctm-osservatorio-r44",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/compile.mjs && bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/compile.mjs && node dev.mjs",
+    "test": "node test.mjs",
+    "start": "node --max-old-space-size=300 server.mjs"
+  },
+  "version": "1.0.0",
+  "description": "Use this starter for a static microsite, click counter, or simple internal UI whose state is browser-scoped. It has no dependencies and needs no install.",
+  "main": "address-history-client.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "fflate": "0.8.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

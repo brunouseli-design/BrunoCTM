@@ -1,0 +1,11 @@
+# Lunghezze GPS nella vista Linea per linea
+
+Il catalogo gps-line-lengths.json pubblica soltanto linee interamente complete nel registro del laboratorio. Una riga per direzione/variante; non sommare varianti o riportare catene provvisorie come lunghezza completa.
+
+Per una nuova linea: verificare progress.json, stato e audit con identico SHA; tutte le varianti richieste devono superare continuous_measurement_complete e tutti i collegamenti devono essere verificati, con giunzioni coincidenti. Conservare SHA dello stato, firma della variante, numero collegamenti verificati/richiesti, lunghezza GPS e impronta della mappa. Aggiungere la cartografia integrale a gps-maps, registrare il percorso e compilare. Il collegamento appare automaticamente sotto la linea corrispondente; eseguire test-gps-line-lengths.mjs e verificare la mappa prima della pubblicazione. Nessuna promozione automatica dei risultati del laboratorio.
+
+NN: Yenne–Yenne, 7.019845956201827 km; 24/24 collegamenti. Mappa identica al file CTM_NN_Yenne_Yenne_mappa_GPS_02dic2026.html della chat, impronta nel catalogo. Misura composta da GPS di più matricole e giornate; descrive i controlli del registro e non una calibrazione odometrica o attestazione del servizio commerciale. La ripetizione di tre giri indipendenti è una verifica separata.
+
+Rollback: versione precedente del sito e commit b3feef61a1a8e07900d17c77062767cd1ab60d6b; archivio sorgente locale backup-prima-lunghezzeGPS.tar.gz. Collector, attività GPS e Render non richiedono modifiche.
+
+Release 39: il dettaglio delle matricole della linea usa le mappe del catalogo verificato con sovrapposizione GPS magenta. La cartografia sorgente e il relativo SHA restano invariati: compile.mjs aggiunge gps-map-vehicle.js alla pagina servita. Ogni variante deve fornire projection (zoom Web Mercator, left/top in pixel globali, width/height del viewBox). Il GPS è proiettato senza snapping e la vista si estende per punti fuori quadro. Con più varianti si presentano riferimenti distinti, senza scegliere il percorso dalla sola prossimità. Linee prive di verifica mantengono la mappa puntuale precedente. Orario fotografia ed età GPS restano espliciti. Nessuna modifica alle acquisizioni o ai processi.

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {vehicleTravelTimes} from './vehicle-travel-times.mjs';
+const stops={O:{name:'Origine',lat:39.2,lon:9.1},M:{name:'Intermedia',lat:39.21,lon:9.1},P:{name:'Penultima',lat:39.218,lon:9.1},D:{name:'Arrivo',lat:39.22,lon:9.1}};
+const schedule={date:'2026-11-24',stops,trips:{A:{r:'8',direction:'0',shapeId:'S',s:[[1,'O'],[2,'M'],[3,'P'],[4,'D']]},B:{r:'8',direction:'1',shapeId:'R',s:[[1,'D'],[2,'P'],[3,'M'],[4,'O']]}}};
+const point=(at,lat,trip='A')=>({at,lat,lon:9.1,trip,line:'8'});
+const a=[point(0,39.2),point(30,39.2),point(60,39.202),point(120,39.21),point(180,39.218),point(210,39.219),point(240,39.22)];
+let result=vehicleTravelTimes(schedule,a);assert.equal(result.usedTrips,1);assert.equal(result.runs[0].seconds,150);assert.deepEqual(result.runs[0].departureWindow,[30,60]);assert.deepEqual(result.runs[0].arrivalWindow,[180,210]);assert.equal(result.runs[0].lowerSeconds,120);assert.equal(result.runs[0].upperSeconds,180);
+const b=[point(1000,39.22,'B'),point(1030,39.22,'B'),point(1060,39.218,'B'),point(1120,39.21,'B'),point(1180,39.201,'B'),point(1210,39.2,'B')];
+result=vehicleTravelTimes(schedule,[...a,...b]);assert.equal(result.groups.length,2);assert.equal(result.usedTrips,2);assert.equal(result.groups[0].origin.id,'O');assert.equal(result.groups[1].origin.id,'D');
+result=vehicleTravelTimes(schedule,a.slice(0,5));assert.equal(result.usedTrips,0);assert(result.excluded.some(e=>e.reason.includes('arrivo')));
+result=vehicleTravelTimes(schedule,a.slice(2));assert.equal(result.usedTrips,0);assert(result.excluded.some(e=>e.reason.includes('partenza')));
+result=vehicleTravelTimes(schedule,a.map(p=>p.at===120?{...p,at:160}:p));assert.equal(result.usedTrips,0);assert(result.excluded.some(e=>e.reason.includes('Lacuna')));
+result=vehicleTravelTimes(schedule,[...a,point(140,39.212,'B')].sort((x,y)=>x.at-y.at));assert.equal(result.usedTrips,0);assert(result.excluded.some(e=>e.reason.includes('Cambio')));
+result=vehicleTravelTimes(schedule,a,'30');assert.equal(result.observedTrips,0);assert.equal(result.groups.length,0);
+result=vehicleTravelTimes(schedule,a.map(p=>({...p,at:p.at+86400})));assert.equal(result.runs[0].seconds,150); // Overnight timestamps do not wrap.
+const twice={...schedule,trips:{...schedule.trips,C:{...schedule.trips.A}}};result=vehicleTravelTimes(twice,[...a,...a.map(p=>({...p,trip:'C',at:p.at+1000}))]);assert.equal(result.groups.length,1);assert.equal(result.groups[0].count,2);assert.equal(result.groups[0].meanSeconds,150);
+const loop={stops:{...stops,Q:{name:'Rientro',lat:39.202,lon:9.1}},trips:{A:{r:'8',s:[[1,'O'],[2,'M'],[3,'Q'],[4,'O']]}}};result=vehicleTravelTimes(loop,[point(0,39.2),point(30,39.2),point(60,39.202),point(120,39.21),point(180,39.202),point(210,39.2)]);assert.equal(result.usedTrips,1);assert(result.runs[0].seconds>0);
+const variants={...schedule,trips:{...schedule.trips,C:{...schedule.trips.A,shapeId:'ALT'}}};assert.equal(vehicleTravelTimes(variants,[...a,...a.map(p=>({...p,trip:'C',at:p.at+1000}))]).groups.length,2);
+assert.equal(vehicleTravelTimes(schedule,[]).groups.length,0);
+console.log('PASS travel times: terminal dwell excluded, GPS brackets, opposite directions, variants, missing endpoints, gaps, trip changes, filtering, overnight and loops');
+const {vehicleTravelTimesApi}=await import('./vehicle-travel-times.mjs');
+const payload={generatedAt:123,complete:true,points:a,quality:{}},bucket={get:async key=>key==='vehicle-track/v1/results/2026-11-24/E110.json'?{json:async()=>payload}:null};
+let response=await vehicleTravelTimesApi(new Request('https://test/api/vehicle-travel-times?day=2026-11-24&label=E110&trackAt=123'),{BUCKET:bucket},schedule);assert.equal(response.status,200);assert.equal((await response.json()).groups[0].meanSeconds,150);
+response=await vehicleTravelTimesApi(new Request('https://test/api/vehicle-travel-times?day=2026-11-24&label=E110&trackAt=122'),{BUCKET:bucket},schedule);assert.equal(response.status,409);
+response=await vehicleTravelTimesApi(new Request('https://test/api/vehicle-travel-times?day=2026-11-24&label=110'),{BUCKET:bucket},schedule);assert.equal(response.status,409);
+console.log('PASS travel API: cached GPS only, exact registration and map version match');

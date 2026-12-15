@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {stopHistoryApi,stopHistoryWorkApi,stopHistoryPlan,validateStopHistory} from './stop-history.mjs';
+const day='2026-11-19',base=Date.parse(day+'T00:00:00+01:00')/1000,s={date:day,baseEpoch:base,stops:{A:{name:'Via Roma'},B:{name:'Opposta'}},trips:{one:{r:'10',direction:0,destination:'Dante',s:[[1,'A',3600,3660],[2,'B',4000,4000],[3,'A',90000,90000]]},two:{r:'1',direction:1,destination:'Roma',s:[[1,'A',7200,7200]]}}};
+assert.equal(stopHistoryPlan(s,'A',base+4000).length,1);assert.equal(stopHistoryPlan(s,'A',Infinity).length,3);assert.equal(stopHistoryPlan(s,'A',Infinity)[0].planned,base+3660);
+const mem=new Map([['schedule/'+day+'.json',JSON.stringify(s)]]),env={BUCKET:{get:async k=>mem.has(k)?{json:async()=>JSON.parse(mem.get(k))}:null,put:async(k,v)=>mem.set(k,v),delete:async k=>mem.delete(k),list:async({prefix,limit})=>({objects:[...mem.keys()].filter(k=>k.startsWith(prefix)).slice(0,limit).map(key=>({key}))})}};
+let r=await stopHistoryApi(new Request('https://x/api/stop-history?day='+day),env,s);assert.equal(r.status,200);assert.equal((await r.json()).stops.length,2);
+r=await stopHistoryApi(new Request('https://x/api/stop-history?day='+day+'&stop=A'),env,s);let v=await r.json();assert.equal(v.status,'queued');assert(v.rows.every(r=>r.observations.length===0));assert(mem.has('stop-history/jobs/'+day+'/A.json'));
+const result={day,stop:'A',status:'ready',generatedAt:Date.now()/1000,asOf:base+93000,complete:true,rows:[{trip:'one',seq:3,label:'237',at:base+90001,distance:5,basis:'gps_near_stop'}]};assert(validateStopHistory(result,day,'A'));assert(!validateStopHistory({...result,rows:[{...result.rows[0],distance:900}]},day,'A'));
+r=await stopHistoryWorkApi(new Request('https://x/api/stop-history-work',{method:'POST',body:JSON.stringify(result)}),env);assert.equal(r.status,200);assert(!mem.has('stop-history/jobs/'+day+'/A.json'));
+v=await(await stopHistoryApi(new Request('https://x/api/stop-history?day='+day+'&stop=A'),env,s)).json();assert.equal(v.rows.find(r=>r.seq===3).observations[0].label,'237');assert.equal(v.rows.filter(r=>r.observations.length).length,1);
+for(const date of ['2026-11-06','2026-11-31','2099-01-01'])assert.equal((await stopHistoryApi(new Request('https://x/api/stop-history?day='+date),env,s)).status,400);
+assert.equal((await stopHistoryApi(new Request('https://x/api/stop-history?day='+day+'&stop=unknown'),env,s)).status,404);
+console.log('PASS stop history: date validation, frozen catalog, first-stop departure, overnight repeated visits, absent GPS distinct, queue, bounded results, cache');

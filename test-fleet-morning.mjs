@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {fleetMorningSummary,fleetPeaksApi} from './fleet-peaks.mjs';
+const day='2026-12-01',ts=h=>Date.parse(day+'T'+h+':00+01:00')/1000;
+const vehicle=(label,h)=>({label,days:{[day]:{first:ts(h)}},staysByDay:{[day]:[{first:ts(h),last:ts('10:00')}]}});
+const fleet={status:'complete',generatedAt:'2026-12-02T10:00:00Z',qualityByDay:[{serviceDate:day}],vehicles:[vehicle('400','03:32'),vehicle('E641','03:35'),vehicle('400','04:15'),vehicle('725','08:00'),vehicle('H902','09:00'),vehicle('565','09:01'),{label:'538',days:{'2026-11-30':{first:ts('03:00')}}}]};
+const m=fleetMorningSummary(day,fleet);assert.deepEqual(m.counts,{total:4,BEV:1,FILOBUS:1,HYDROGEN:1,DIESEL:1});assert.equal(m.vehicles[0].label,'400');assert.equal(m.vehicles[0].first,ts('03:32'));assert.equal(fleetMorningSummary('2026-11-29',fleet).status,'unavailable');
+const mem=new Map([['fleet-mission/latest.json',fleet],['fleet-peaks/'+day+'.json',{day,unique:{total:6}}]]);let writes=0;
+const env={BUCKET:{get:async k=>mem.has(k)?{json:async()=>mem.get(k)}:null,list:async()=>({objects:[{key:'fleet-peaks/'+day+'.json'}]}),put:async()=>{writes++}}};
+const res=await fleetPeaksApi(new Request('https://x/api/fleet-peaks'),env);assert.equal((await res.json()).days[0].morning.counts.total,4);assert.equal(writes,0);
+console.log('PASS mattino: 03:32 inclusa, duplicati rimossi, 09:00 inclusa, 09:01 esclusa, servizio precedente escluso, trazioni e totale riconciliati, dati mancanti distinti, nessuna scrittura.');

@@ -1,0 +1,12 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const html=fs.readFileSync('dashboard.html','utf8');for(const x of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g))new vm.Script(x[1]);
+const nodes={tripDayMode:{value:'other'},tripDate:{value:'2026-11-19'}};let pending=[];
+const base={serviceDate:'2026-11-20'},prior={serviceDate:'2026-11-19',historyDetailAvailable:true,tripDetails:[{id:'seen',status:'observed'},{serviceDate:'2026-11-19',id:'night',route:'M',direction:1,destination:'San Gottardo',start:90000,end:92000}]};
+const s={data:base,$:id=>nodes[id]??={},Intl,Date,URLSearchParams,AbortSignal,renderTrips:()=>{},dated:x=>String(x),gt:x=>String(x),fetch:async url=>new Promise(resolve=>pending.push({url,resolve}))};vm.createContext(s);vm.runInContext(html.slice(html.indexOf('let tripArchive='),html.indexOf("$('tripDate').max=")),s);
+assert.equal(vm.runInContext('tripViewData()',s),null);
+const a=vm.runInContext('loadTripDay()',s);assert(pending[0].url.includes('2026-11-19'));assert.equal(nodes.tripTxtExport.hidden,false);
+nodes.tripDayMode.value='today';await vm.runInContext('loadTripDay()',s);pending[0].resolve({ok:true,json:async()=>prior});await a;assert.equal(vm.runInContext('tripViewData()',s),base);assert.equal(nodes.tripTxtExport.hidden,true);
+nodes.tripDayMode.value='other';const b=vm.runInContext('loadTripDay()',s);pending[1].resolve({ok:true,json:async()=>prior});await b;assert.equal(vm.runInContext('tripViewData()',s),prior);
+s.v=prior;const txt=vm.runInContext('tripMissingTxt(v)',s);assert(txt.includes('night'));assert(!txt.includes('seen'));assert(txt.includes('90000'));assert(txt.includes('2026-11-19'));assert(txt.includes('Totale corse senza osservazione: 1'));assert(txt.includes('non prova una soppressione'));
+nodes.tripDate.value='2026-11-18';const c=vm.runInContext('loadTripDay()',s);pending[2].resolve({ok:true,json:async()=>prior});await c;assert.equal(vm.runInContext('tripViewData()',s),null);assert(nodes.tripDayStatus.textContent.includes('non corrisponde'));
+console.log('PASS giorno corse: storico separato dal realtime, ritorno a oggi, risposte tardive ignorate, data incoerente rifiutata, TXT con sole non osservate e notturne');

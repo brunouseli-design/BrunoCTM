@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {forecastPassages,observedPassages,recordPassageSamples,passagesApi} from './passages.mjs';
+const base=Date.parse('2026-11-19T00:00:00+01:00')/1000,now=base+30000;
+const schedule={date:'2026-11-19',baseEpoch:base,stops:{A:{name:'Prima',lat:39.216,lon:9.126},B:{name:'Alghero–Dante',lat:39.21674,lon:9.12442},C:{name:'Sant Ignazio',lat:39.22,lon:9.12}},trips:{T:{r:'10',a:29800,b:31000,direction:'1',destination:'Sant Ignazio',s:[[1,'A',30000,30000],[2,'B',30551,30551],[3,'C',31000,31000]]},NEXT:{r:'10',a:30780,b:32220,direction:'1',destination:'Sant Ignazio',s:[[1,'A',30780,30780],[2,'B',31391,31391],[3,'C',32220,32220]]}}};
+const vp={trip:{id:'T',date:'20261119'},id:'internal',label:'237',timestamp:now,lat:39.216,lon:9.126};
+const update={trip:vp.trip,timestamp:now,stops:[{seq:1,id:'A',relationship:0,arrival:{time:now+30}}]};
+const states={'vehicle-positions':{feed:{timestamp:now,entities:[vp]}},'trip-updates':{feed:{timestamp:now,entities:[update]}}};
+const q={line:'10',stop:'B',direction:'1|Sant Ignazio'};
+let r=forecastPassages([schedule],states,q,now);assert.equal(r.rows[0].basis,'derived');assert.equal(r.rows[0].predicted,base+30581);assert.equal(r.rows[0].label,'237');assert.equal(r.rows[1].label,null);assert.equal(r.rows[1].basis,'scheduled');
+let direct=structuredClone(states);direct['trip-updates'].feed.entities[0].stops.push({seq:2,id:'B',arrival:{time:base+30500}});assert.equal(forecastPassages([schedule],direct,q,now).rows[0].basis,'rt_stop');
+let stale=forecastPassages([schedule],states,q,now+200);assert(stale.rows.every(r=>r.basis==='scheduled'&&r.label===null));
+let cancelled=structuredClone(states);cancelled['trip-updates'].feed.entities[0].trip.relationship=3;assert.equal(forecastPassages([schedule],cancelled,q,now).rows[0].basis,'cancelled');
+let skipped=structuredClone(direct);skipped['trip-updates'].feed.entities[0].stops[1].relationship=1;assert.equal(forecastPassages([schedule],skipped,q,now).rows[0].basis,'skipped');
+let passed=structuredClone(states);Object.assign(passed['vehicle-positions'].feed.entities[0],{lat:39.22,lon:9.12});assert(!forecastPassages([schedule],passed,q,now).rows.some(x=>x.trip==='T'));
+// Two civil dates with the same trip ID remain disjoint by service_date.
+const old={...schedule,date:'2026-11-18',baseEpoch:base-86400,trips:{T:{...schedule.trips.T,a:116200,b:117400,s:schedule.trips.T.s.map(x=>[x[0],x[1],x[2]+86400,x[3]+86400])}}};
+r=forecastPassages([schedule,old],states,q,now);assert(r.rows.filter(x=>x.trip==='T'&&x.label).every(x=>x.serviceDate==='2026-11-19'));
+const absent=structuredClone(states);absent['vehicle-positions'].feed.entities[0].trip.date='';absent['trip-updates'].feed.entities[0].trip.date='';assert(forecastPassages([schedule,old],absent,q,now).rows.every(x=>x.label===null));
+const at=base+30497,points=[{serviceDate:schedule.date,trip:'T',label:'237',at:at-25,lat:39.216732025146484,lon:9.125089645385742},{serviceDate:schedule.date,trip:'T',label:'237',at,lat:39.21672439575195,lon:9.124448776245117},{serviceDate:schedule.date,trip:'T',label:'237',at:at+28,lat:39.217567443847656,lon:9.122479438781738}];
+const buckets=[{startedAt:at-100,lastReadAt:at+50,points:[...points,points[1]]}];const observed=observedPassages([schedule],buckets,q,at+60);assert.equal(observed.rows.length,1);assert.equal(observed.rows[0].observedAt,at);assert.equal(observed.rows[0].delay,-54);assert.equal(observed.rows[0].distance,3);assert.equal(observed.rows[0].samplingGap,53);
+assert.equal(observedPassages([schedule],[],q,at+60).rows.length,0);
+const loop=structuredClone(schedule);loop.trips.T.s.splice(2,0,[3,'B',30600,30600]);assert.equal(observedPassages([loop],buckets,q,at+60).rows.length,0);
+const values=new Map(),writes=[];const env={BUCKET:{get:async key=>values.has(key)?{json:async()=>JSON.parse(values.get(key)),etag:'v1'}:null,put:async(key,value)=>{values.set(key,value);writes.push(key);}}};
+const sample={now:at,serviceDate:schedule.date,routes:[{vehicles:[{...points[1],positionTimestamp:at}]}]};await recordPassageSamples(sample,env);await recordPassageSamples(sample,env);assert.equal(writes.length,1);assert(writes[0].startsWith('passage-support/slot-'));assert.equal([...values.keys()].length,1);
+assert.equal((await passagesApi(new Request('https://x/api/passages'),env,schedule)).status,400);
+console.log('PASS passages: direct vs derived RT, unassigned vehicles, stale feeds, skipped/cancelled, already passed, midnight/repeated IDs, ambiguous start_date, real 237 coordinates, duplicates, circular visits, bounded separate storage and input validation');

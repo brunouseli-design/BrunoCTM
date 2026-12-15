@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {operationsApi,validOperations} from './operations-api.mjs';
+import {currentSchedule} from './backend.mjs';
+const now=Date.now()/1000;let raw=null;
+const env={BUCKET:{get:async()=>raw?{json:async()=>JSON.parse(raw)}:null,put:async(k,v)=>raw=v}};
+const value={schemaVersion:1,generatedAt:now,collectorLockHeld:true,days:[{serviceDate:'2026-11-17',active:true,stale:false,lastCycle:now-10}],freeBytes:5e9,memory:{'memory.current':3e8,'memory.max':536870912,events:{oom_kill:2}},stopAt:now+1000};
+assert(validOperations(value));assert(!validOperations({...value,generatedAt:now+1000}));assert(!validOperations({...value,days:[{...value.days[0],lastCycle:now+1000}]}));
+assert.equal((await operationsApi(new Request('https://x/api/operations'),env)).status,200);
+await operationsApi(new Request('https://x/api/operations',{method:'POST',body:JSON.stringify({...value,secret:'must not persist'})}),env);
+assert(!raw.includes('secret'));let response=await operationsApi(new Request('https://x/api/operations'),env);assert.equal((await response.json()).status,'ok');
+raw=JSON.stringify({...JSON.parse(raw),generatedAt:now-120});assert.equal((await (await operationsApi(new Request('https://x'),env)).json()).status,'stale');
+raw=JSON.stringify({...JSON.parse(raw),generatedAt:now,collectionFinished:true,collectorLockHeld:false,days:[]});assert.equal((await (await operationsApi(new Request('https://x'),env)).json()).status,'finished');
+await assert.rejects(currentSchedule({BUCKET:{get:async()=>null}},{date:'2026-11-07'},'2026-11-17'),e=>e.code==='SCHEDULE_UNAVAILABLE');
+console.log('PASS operations: missing monitor, validation, secret allowlist, stale heartbeat, missing static; collector remains independent');

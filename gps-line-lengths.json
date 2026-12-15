@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "lines": [
+    {
+      "line": "NN",
+      "complete": true,
+      "label": "Yenne–Yenne",
+      "gpsKm": 7.019845956201827,
+      "variants": [
+        {
+          "pattern": "eff921c865f32e4c3463",
+          "label": "Yenne–Yenne",
+          "gpsKm": 7.019845956201827,
+          "complete": true,
+          "verifiedLegs": 24,
+          "requiredLegs": 24,
+          "noncoincidentJoins": 0,
+          "mapPath": "/lunghezze-gps/NN",
+          "mapFile": "gps-maps/NN.html",
+          "mapSha256": "8b4145be517b0d1b2ed3399a279225a577d21c4b1c8e18b568d53cc0c795a828",
+          "projection": {
+            "zoom": 16,
+            "left": 8813108,
+            "top": 6398200,
+            "width": 930,
+            "height": 1060
+          }
+        }
+      ],
+      "audit": {
+        "passed": true,
+        "stateSha256": "41e2263f254917c7ffd109cb6e63f3ef87756cf96b2016e27220ffd1fd73f61c",
+        "checkedStateSha256": "41e2263f254917c7ffd109cb6e63f3ef87756cf96b2016e27220ffd1fd73f61c"
+      },
+      "verifiedOn": "2026-12-02",
+      "source": "Registro GPS del laboratorio separato; somma di tratti osservati su più matricole e giornate",
+      "scope": "Lunghezza GPS campionata verificata secondo i controlli del registro; non calibrazione odometrica o attestazione del servizio commerciale."
+    },
+    {
+      "line": "1L",
+      "complete": true,
+      "variants": [
+        {
+          "pattern": "91705dea3c864975061a",
+          "label": "Pitz e Serra (Liceo) → Brigata Sassari (CTM Point)",
+          "gpsKm": 5.005856187921563,
+          "complete": true,
+          "verifiedLegs": 15,
+          "requiredLegs": 15,
+          "noncoincidentJoins": 0,
+          "mapPath": "/lunghezze-gps/1L-0",
+          "mapFile": "gps-maps/1L-0.html",
+          "mapSha256": "6c304d19b1442dd93e5796da3f9d107b23209d42dafd5e3abb135d03c3153ed6",
+          "projection": {
+            "zoom": 15,
+            "left": 4408080,
+            "top": 3198595,
+            "width": 993,
+            "height": 395
+          }
+        },
+        {
+          "pattern": "a9bbf333803161a0d44d",
+          "label": "Brigata Sassari (CTM Point) → Pitz e Serra - Liceo Quartu Sant Elena",
+          "gpsKm": 4.976333055083401,
+          "complete": true,
+          "verifiedLegs": 15,
+          "requiredLegs": 15,
+          "noncoincidentJoins": 0,
+          "mapPath": "/lunghezze-gps/1L-1",
+          "mapFile": "gps-maps/1L-1.html",
+          "mapSha256": "3cef171b99070f3fddc324651c3e525824118e86fdd971d58dfad993a9af1942",
+          "projection": {
+            "zoom": 15,
+            "left": 4408080,
+            "top": 3198595,
+            "width": 993,
+            "height": 395
+          }
+        }
+      ],
+      "audit": {
+        "passed": true,
+        "stateSha256": "fbde0fc8593ce148127dadc00071e6c1a1b566476cafa3efd2c176fdc888eab3",
+        "checkedStateSha256": "fbde0fc8593ce148127dadc00071e6c1a1b566476cafa3efd2c176fdc888eab3"
+      },
+      "verifiedOn": "2026-12-02",
+      "source": "Registro GPS verificato; catene composte di più matricole e giornate"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {validOperations} from './operations-api.mjs';
+import {validateFleetMission} from './fleet-mission-api.mjs';
+const now=Date.parse('2027-01-01T10:00:00+01:00');
+const days=[];for(let day='2026-11-08';day<='2026-12-31';day=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10))days.push({serviceDate:day,active:false,stale:false,lastCycle:now/1000-60});
+const v={schemaVersion:1,generatedAt:now/1000,collectorLockHeld:true,days,freeBytes:2000000000};assert(validOperations(v,now/1000));assert.equal(days.length,54);
+assert(!validOperations({...v,days:[...days,{...days[0]}]},now/1000));assert(!validOperations({...v,days:[{...days[0],serviceDate:'2027-01-01'}]},now/1000));assert(!validOperations({...v,days:[{...days[0],serviceDate:'2026-11-31'}]},now/1000));
+const qualityByDay=[];for(let day='2026-11-07';day<='2026-12-31';day=new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString().slice(0,10))qualityByDay.push({serviceDate:day,archivedFiles:2,validSnapshots:2,collectionEnd:new Date(Date.parse(day+'T00:00:00+01:00')+26*3600000).toISOString()});
+const f={status:'complete',periodStart:'2026-11-07',periodEnd:'2026-12-31',generatedAt:new Date(now).toISOString(),qualityByDay,vehicles:[]};assert.equal(validateFleetMission(f,now).periodEnd,'2026-12-31');assert.throws(()=>validateFleetMission({...f,periodEnd:'2027-01-01'},now+86400000));assert.throws(()=>validateFleetMission({...f,qualityByDay:qualityByDay.slice(1)},now));assert.throws(()=>validateFleetMission({...f,generatedAt:'2027-01-01T01:00:00+01:00'},now));
+console.log('PASS extension: 54 collection days across year boundary; final fleet day Dec31; later dates and duplicates rejected; buffer and missing-day validation retained');

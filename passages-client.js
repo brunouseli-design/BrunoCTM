@@ -1,0 +1,41 @@
+// Stop consultation only: independent of collector, fleet and history counters.
+let passageValue=null,passageDirection='',passageRequest=0,passageSaved={};
+try{passageSaved=JSON.parse(localStorage.getItem('ctm.passageForecasts.v1')||'{}');}catch{}
+const passageTime=t=>new Date(t*1000).toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const passageDate=t=>new Date(t*1000).toLocaleString('it-IT',{timeZone:'Europe/Rome'});
+const passageSigned=t=>(t<0?'−':'+')+Math.floor(Math.abs(t)/60)+'′ '+String(Math.round(Math.abs(t)%60)).padStart(2,'0')+'″';
+function rememberPassageForecasts(v){
+ const now=Date.now()/1000;for(const [k,x] of Object.entries(passageSaved))if(!x||now-x.savedAt>86400)delete passageSaved[k];
+ for(const r of v.rows)if(r.predicted!==null&&!passageSaved[r.key])passageSaved[r.key]={savedAt:v.now,predicted:r.predicted,planned:r.planned,label:r.label,basis:r.basis};
+ const entries=Object.entries(passageSaved).sort((a,b)=>b[1].savedAt-a[1].savedAt).slice(0,600);passageSaved=Object.fromEntries(entries);try{localStorage.setItem('ctm.passageForecasts.v1',JSON.stringify(passageSaved));}catch{}
+}
+function passageLabel(id,text){if($(id).textContent!==text)$(id).textContent=text;}
+function drawPassageSelection(){
+ const selected=quickLine&&quickStop;
+ const stop=selected?(pickerCatalog()[quickLine]??[]).find(s=>s.id===quickStop):null;
+ passageLabel('passageChosenStop',selected?(stop?.name??quickStop):'Seleziona una fermata nella view precedente');
+ passageLabel('passageChosenLine',selected?'Linea '+quickLine+' · codice fermata '+quickStop:'');
+ $('passageSelection').textContent=selected?'Fermata impostata nella consultazione precedente. Lettura dei passaggi in preparazione.':'Usa i pulsanti linea e fermata nella view «Quanto passa tra un bus e l’altro?».';
+}
+function drawPassages(){
+ const v=passageValue;if(!v||v.line!==quickLine||v.stop!==quickStop)return;const stale=Date.now()/1000-v.now>120,rows=v.rows.filter(r=>!passageDirection||r.group===passageDirection).filter(r=>r.basis==='cancelled'||r.basis==='skipped'||(r.predicted??r.planned)>=Date.now()/1000-15).slice(0,3);
+ passageLabel('passageChosenStop',v.stopName||v.stop);
+ passageLabel('passageChosenLine','Linea '+v.line+' · codice fermata '+v.stop);
+ $('passageSelection').textContent='Lettura '+passageDate(v.now)+' · Europe/Rome';
+ $('passageTimes').innerHTML=(stale?'<p class="headwaywarning">Lettura non recente: aggiorna prima di usare gli orari.</p>':'')+(rows.length?'<div class="passagecards">'+rows.map(r=>{
+ const at=r.predicted??r.planned,mins=Math.max(0,Math.ceil((at-Date.now()/1000)/60)),basis=r.basis==='rt_stop'?'Previsione RT alla fermata':r.basis==='derived'?'Stima da scarto RT a monte':r.basis==='scheduled'?'Solo programma GTFS':r.reason;
+ return '<article class="passagecard"><div class="passagebasis">'+esc(basis)+'</div><strong>'+((r.basis==='cancelled'||r.basis==='skipped')?'Non previsto dal feed':passageTime(at))+'</strong><p>'+((r.predicted!==null&&!stale)?(mins?'Tra circa '+mins+' min':'In arrivo · previsione'):r.basis==='scheduled'?'Attesa RT non determinabile':'')+'</p><b>'+(r.label?'Vettura '+esc(r.label):'Matricola non ancora associata')+'</b><p>Verso '+esc(r.destination)+'</p><small>Programmato '+passageTime(r.planned)+(r.delay!==null?' · scarto '+passageSigned(r.delay):'')+'</small>'+(r.window?'<small>Finestra prudenziale '+passageTime(r.window[0])+' – '+passageTime(r.window[1])+'</small>':'')+(r.anchor?'<small>Scarto da '+esc(r.anchor.stop)+'. Può cambiare lungo il percorso.</small>':'')+(r.positionStop?'<small>GPS nei pressi di '+esc(r.positionStop)+' · '+passageTime(r.positionAt)+'</small>':'')+'<small>Servizio '+esc(r.serviceDate)+' · corsa '+esc(r.trip)+'</small></article>';
+ }).join('')+'</div>':'<p class="headwayempty">Nessun prossimo passaggio confrontabile entro 90 minuti. Non significa servizio soppresso.</p>');
+ const observed=(v.observations?.rows??[]).filter(r=>!passageDirection||r.group===passageDirection).slice(0,6);
+ $('passageObserved').innerHTML=observed.length?'<div class="tablewrap"><table><thead><tr><th>Vettura</th><th>Riscontro GPS</th><th>Dal programma</th><th>Dalla prima stima salvata</th></tr></thead><tbody>'+observed.map(r=>{const k=[r.serviceDate,r.trip,r.seq].join('|'),saved=passageSaved[k],matching=saved&&(!saved.label||saved.label===r.label)&&saved.savedAt<=r.observedAt;return '<tr><td>'+esc(r.label)+'</td><td><b>'+passageTime(r.observedAt)+'</b><br>'+r.distance+' m dalla fermata<br><small>'+(r.before?'Prima '+passageTime(r.before.at)+' · '+r.before.distance+' m':'Campione precedente non disponibile')+'<br>'+(r.after?'Dopo '+passageTime(r.after.at)+' · '+r.after.distance+' m':'Campione successivo non ancora disponibile')+'</small></td><td>'+passageSigned(r.delay)+'</td><td>'+(matching?passageSigned(r.observedAt-saved.predicted)+'<br><small>Stima '+passageTime(saved.predicted)+' salvata alle '+passageTime(saved.savedAt)+'</small>':'Non salvata prima del riscontro')+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="headwayempty">Nessun campione GPS vicino alla fermata disponibile nella finestra conservata. Non è prova di mancato passaggio.</p>';
+ $('passageCoverage').textContent='Verifica ultimi 60 minuti · campioni disponibili dalla lettura '+(v.observations?.startedAt?passageDate(v.observations.startedAt):'non ancora disponibile')+'. '+(v.observations?.limitation??'');
+ $('passageQuality').textContent='Posizioni: '+(v.feeds['vehicle-positions'].timestamp?passageTime(v.feeds['vehicle-positions'].timestamp):'non disponibili')+' · previsioni: '+(v.feeds['trip-updates'].timestamp?passageTime(v.feeds['trip-updates'].timestamp):'non disponibili')+'. '+(!v.feeds['vehicle-positions'].fresh||!v.feeds['trip-updates'].fresh?'Uno o entrambi i feed non sono freschi: i soli orari programmati restano distinti. ':'')+'Finestra delle stime non calibrata statisticamente. Nessuna rotazione macchina dedotta.';
+}
+async function updatePassages(){
+ const request=++passageRequest;drawPassageSelection();if(passageValue&&(passageValue.line!==quickLine||passageValue.stop!==quickStop)){passageValue=null;$('passageTimes').innerHTML='<p class="headwayempty">Caricamento dei passaggi della fermata scelta…</p>';$('passageObserved').innerHTML='';}if(!quickLine||!quickStop){passageValue=null;$('passageSelection').textContent='Usa i pulsanti linea e fermata nella view precedente.';$('passageTimes').innerHTML='<p class="headwayempty">Scegli una fermata per vedere i prossimi passaggi.</p>';$('passageObserved').innerHTML='';$('passageDirection').innerHTML='<option value="">Tutte le direzioni</option>';return;}
+ $('passageStatus').textContent='Aggiornamento…';try{const res=await fetch('/api/passages?'+new URLSearchParams({line:quickLine,stop:quickStop}),{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('HTTP '+res.status);const v=await res.json();if(request!==passageRequest)return;passageValue=v;const directions=v.directions||[];if(!directions.some(d=>d.id===passageDirection))passageDirection=directions.length===1?directions[0].id:'';$('passageDirection').innerHTML='<option value="">Tutte le direzioni</option>'+directions.map(d=>'<option value="'+esc(d.id)+'">Verso '+esc(d.destination)+' · direzione '+esc(d.direction)+'</option>').join('');$('passageDirection').value=passageDirection;rememberPassageForecasts(v);drawPassages();$('passageStatus').textContent='Aggiornamento automatico · 30 s';}
+ catch(e){if(request!==passageRequest)return;passageValue=null;$('passageTimes').innerHTML='<p class="headwaywarning">Previsioni temporaneamente non disponibili. Nessun orario precedente presentato come attuale.</p>';$('passageObserved').innerHTML='';$('passageStatus').textContent='Lettura non riuscita';}
+}
+$('passageDirection').onchange=()=>{passageDirection=$('passageDirection').value;drawPassages();};$('passageRefresh').onclick=updatePassages;
+$('pickerList').addEventListener('click',e=>{if(e.target.closest('[data-quick-id]')){passageDirection='';updatePassages();}});
+setInterval(updatePassages,30000);setInterval(drawPassages,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)updatePassages();});updatePassages();

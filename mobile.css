@@ -1,0 +1,83 @@
+/* Smartphone layout: retain all columns inside their own scrollable table. */
+@media(max-width:600px){
+ html{scroll-behavior:auto!important}
+ body{font-size:16px;line-height:1.55}
+ .shell{padding:16px 12px calc(80px + env(safe-area-inset-bottom,0px))}
+ header{padding:18px 16px 24px}
+ .brand{gap:8px;min-width:0}.brand>div{min-width:0}.brand small{font-size:12px}
+ h1{font-size:28px;overflow-wrap:break-word}.titleline>div,.sectiontop>div{min-width:0}
+ .clock{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;white-space:normal}
+ .clock strong{grid-column:1;font-size:24px}.clock span{grid-column:1;grid-row:2;margin:0;font-size:14px}
+ .clock .update{grid-column:2;grid-row:1/3;float:none;margin:0}
+ button,input,select{font-size:16px;min-height:44px;max-width:100%}
+ button{padding:10px 12px;touch-action:manipulation;white-space:normal}
+ input,select{min-width:0}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #a45b0e;outline-offset:2px}
+ .panel,.progresspanel{padding:16px;min-width:0}.kpis,.context,.fleetmetrics,.dayprogress{min-width:0}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi{padding:12px;min-width:0}
+ .kpi label,.kpi small,.fleetmetrics label,.fleetmetrics small,.progressgrid label,.progressgrid small,.dayprogress small{font-size:13px}
+ .kpi strong{font-size:28px}.fleetmetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .fleetmetrics>div{padding:12px;min-width:0}.fleetmetrics strong{font-size:32px}
+ .sectiontop h2,h2{font-size:21px;line-height:1.3}.panel h3{font-size:17px;line-height:1.4}
+ .sub,.strip,.historynote,.qualityitem,.notes,.notes strong,.legend,.quality span,.headwaycard label,.headwaycard p,.scheduledheadway span,.scheduledheadway small,.fleetinfo,.fleetinfo small,.locationbox label,.locationbox small,.locationbox a,.forecastline,.placeheading small,.mapcaption{font-size:14px}
+ .eyebrow{font-size:12px}.strip{gap:8px}.strip>*{max-width:100%;overflow-wrap:anywhere}#lastupdate{width:100%;margin-left:0!important}
+ .progresshead{align-items:flex-start}.progressgrid>div{min-width:0}.progressgrid strong{font-size:30px}
+ .filters{display:flex;flex-wrap:wrap;gap:10px}.filters input,.filters select{font-size:16px;max-width:100%;width:100%}
+ .auditfilters label{font-size:14px;flex:1 1 130px;min-width:0}.auditfilters label input,.auditfilters label select{width:100%}
+ .tablewrap,.detailtable{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+ th,td,.tripwrap td,.detailtable td,.detailtable th{font-size:14px;padding:12px;line-height:1.45}
+ .tablewrap table{min-width:600px}.tripwrap table{min-width:780px}
+ .tablewrap th{white-space:normal}.badge{font-size:12px}.num{font-size:19px}
+ .modebar{max-width:100%;gap:6px;padding-bottom:6px}.modebar button{flex:0 0 auto;font-size:14px}
+ .quality{flex-wrap:wrap;gap:16px}.quality>div{flex:1;min-width:70px}.quality strong{font-size:26px}
+ .vehiclehead{flex-wrap:wrap}.vehiclehead>div,.locationbox{min-width:0}.locationbox strong{font-size:16px;overflow-wrap:anywhere}
+ .placeheading{min-width:0}.placeheading>div{min-width:0}.placeheading strong{overflow-wrap:anywhere}
+ .mapcanvas{height:300px;max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-width:100%}
+ details{font-size:14px}summary{padding:10px 0;min-height:44px}
+ #liveFuelButtons{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important}
+ #liveFuelButtons button{width:100%;font-size:14px}#vehicleLookup>div{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ #vehicleRegistration{width:100%;padding:10px;border:1px solid #bbced2;border-radius:7px}#liveFuelRows button{min-height:44px}
+ .dashboard-toc{padding:14px}.dashboard-toc a{font-size:14px;min-height:52px}.guide-access{padding:14px 12px 0}
+ .guide-access span{font-size:14px}.toc-return{bottom:calc(12px + env(safe-area-inset-bottom,0px));right:12px}
+ dialog{width:calc(100% - 16px);max-width:calc(100% - 16px);max-height:calc(100dvh - 24px);margin:auto;border-radius:12px;overflow-y:auto;overscroll-behavior-y:contain}
+ .dialoghead{padding:16px;gap:12px}.dialoghead>div{min-width:0}.dialoghead h2{font-size:21px;overflow-wrap:anywhere}
+ .close{flex:0 0 44px;width:44px;height:44px;padding:0}.dialogbody,.pickerbody{padding:16px}
+ .pickerlist{grid-template-columns:repeat(3,minmax(0,1fr));max-height:55dvh}.pickerlist button{padding:12px 8px}
+ .pickerlist button small{font-size:13px}.detailmetrics{flex-wrap:wrap;gap:14px}.detailmetrics>div{flex:1;min-width:110px}.detailmetrics span{font-size:14px}
+ .vehiclelist{max-height:none;overflow:visible;padding:0}
+ #singleVehicle,#stopHistoryDialog{padding:16px;width:calc(100% - 16px)!important;max-width:calc(100% - 16px)!important}
+ #singleVehicle h2{margin-bottom:12px}#singleVehicleBody{margin-top:16px}
+ #stopHistoryDialog>div:first-child{flex-direction:column;align-items:stretch!important;gap:12px!important}
+ #stopHistoryDialog>div:first-child>div{display:flex;flex-wrap:wrap;gap:8px}
+ #stopHistoryDialog>div:first-child button{flex:1 1 auto}
+ #stopHistoryForm>div{grid-template-columns:minmax(0,1fr)!important}#stopHistoryForm label{min-width:0;font-size:14px}
+ #stopHistoryForm input,#stopHistoryForm select{max-width:100%}#stopHistorySubmit{width:100%}
+ #fleetMissionDialog[open]{display:flex;flex-direction:column;width:calc(100% - 12px);max-width:calc(100% - 12px);height:calc(100dvh - 20px);max-height:calc(100dvh - 20px);padding:0}
+ .missiondialoghead{height:auto;min-height:64px;padding:12px;gap:10px;flex:0 0 auto;align-items:flex-start}.missiondialoghead b{min-width:0;overflow-wrap:anywhere;font-size:16px}
+ .missiondialoghead button{flex:0 0 auto;font-size:14px}#fleetMissionFrame{height:0;flex:1 1 auto;min-height:0;display:block}
+ #deviationView .dev-controls label{min-width:0;width:100%;flex:1 1 100%}
+ #deviationView .dev-stop h3 small{display:block}#deviationView .dev-stop table{min-width:620px}
+ #deviationMap svg{min-height:220px}footer{font-size:13px;overflow-wrap:anywhere}footer span{display:block;margin-top:8px}
+}
+@media(max-width:340px){
+ .dashboard-toc ul{grid-template-columns:1fr}.kpis,.fleetmetrics{grid-template-columns:1fr}
+ #vehicleLookup>div{grid-template-columns:minmax(0,1fr)}
+ .progressgrid{grid-template-columns:1fr}.brand{flex-wrap:wrap}.missiondialoghead{flex-wrap:wrap}
+}
+@media(max-width:600px){
+ .mobile-table-overflow::before{content:"Scorri lateralmente per leggere tutte le colonne";display:block;position:sticky;left:0;width:100%;padding:10px 12px;background:#e8f3f1;color:#075c58;font-size:14px;white-space:normal;border-bottom:1px solid #c9dfdb}
+ .tablewrap:focus-visible,.detailtable:focus-visible{outline:3px solid #a45b0e;outline-offset:2px}
+}
+@media(max-width:600px){
+ #deviationMap svg g circle{r:28px}
+ #deviationMap svg g text{font-size:40px;dominant-baseline:central;transform:translateY(-4px)}
+ #deviationMap svg>text{font-size:32px}
+}
+@media(max-width:600px){
+ /* Leave enough room to align the final destination below the browser bar. */
+ #stopHistoryPanel{min-height:calc(100svh - 48px);text-align:left}
+ #stopHistoryPanel>.eyebrow,#stopHistoryPanel>h2,#stopHistoryPanel>.sub{width:100%;margin-left:0;margin-right:0;text-align:left}
+ #stopHistoryPanel>h2{display:block;font-size:22px;line-height:1.25;margin-top:8px;margin-bottom:14px;overflow-wrap:break-word}
+ #stopHistoryPanel>button,#stopHistoryPanel>.address-launch{display:block;width:100%}
+ #stopHistoryPanel>.address-launch>button{width:100%}
+ .dashboard-toc a{justify-content:flex-start;text-align:left}
+}

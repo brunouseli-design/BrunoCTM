@@ -1,0 +1,14 @@
+# Aggiornamento quotidiano flotta
+
+Dashboard privata CTM, `/fleet-analysis`, archivio dall'esercizio 7 novembre fino al 6 dicembre 2026. Il 7 resta conservato e incluso nella consultazione cumulativa; la finestra ufficiale del report finale 8–21 non cambia.
+
+Il processo separato `/var/data/ctm-fleet-daily/runner.py` controlla ogni 5 minuti. Dalle 06:00 Europe/Rome aggiunge la giornata precedente solo se `plan.json.collection_end` è trascorso, incluse le notturne e il buffer. Non modifica né avvia collector o lettori esistenti. Esce dopo la pubblicazione verificata del 6 dicembre. Usa nice 15, un solo sotto-processo di analisi alla volta (limite memoria 96 MiB), cache delle giornate già elaborate e lock per evitare doppioni. Nessun nuovo download dello statico.
+
+`fleet_stays_analysis.py` legge Protobuf e SQLite/static.zip congelati. `fleet_daily_runner.py` memorizza derivati separati in `days/`, aggrega e pubblica su `/api/fleet-mission` con l'accesso di servizio già configurato privatamente sul server. Non copiare la configurazione privata né credenziali nel repository. Il writer valida giorni contigui, chiusura servizio, classificazione, ordinamento permanenze e riconciliazione dei totali. La pubblicazione è verificata con rilettura; errori ritentati e stato in `state.json`. L'ultimo dataset buono resta visibile. La pagina rilegge i dati ogni 5 minuti e indica se il periodo atteso non è disponibile. Nessuna pubblicazione giornaliera del codice necessaria.
+
+Operatività: il processo autonomo sopravvive alla chiusura della Shell; come gli altri processi aggiuntivi sul servizio, viene ripristinato dal runtime v2 dopo un riavvio dell’istanza Render. Non modificare start command o fare deploy per riattivarlo durante la raccolta. Il controllo giornaliero deve segnalare aggiornamento mancante e, soltanto con accesso reale alla Shell, controllare il lock/processo e riavviare esclusivamente questo runner se assente. Non toccare ACCESS_PASSWORD, chiavi, collector, archivi o lettori.
+
+Verifica: `/api/fleet-mission` deve riportare periodEnd = ieri in Europe/Rome (massimo 6 dicembre), status complete e qualityByDay senza giorni mancanti. `/var/data/ctm-fleet-daily/published.json` contiene data, matricole e hash della pubblicazione riletta; `state.json` contiene controllo e stato. Log `/var/data/ctm-fleet-daily/runner.log`. Nessun segreto nei log. Non dichiarare riuscita una futura esecuzione prima del suo riscontro.
+
+## Estensione autorizzata 19 novembre
+La raccolta è estesa a tutte le giornate fino al 6 dicembre incluso, con notturne e buffer nel 7. Runtime v2 sorveglia collector e lettori; i derivati flotta si aggiungono solo dopo la chiusura di ogni servizio e dal giorno successivo alle 06. Le risorse restano 0.5c-512mb e disco 8 GB. Il report separato 8–21 novembre resta invariato. Non usare il guardian legacy. Monitorare il margine sul disco; grandi ZIP aggiuntivi vanno preparati fuori dal server.

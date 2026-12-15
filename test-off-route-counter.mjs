@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';import {offRouteSummary} from './off-route-counter.mjs';import fs from 'node:fs';
+const now=2000,w={criteriaVersion:'ciusa-arrival-dwell-600-v1',status:'depot_indication',flagged:true,arrivalAt:1300,lastObservation:1990,continuousDepotSeconds:660,samples:23};
+const v={id:'42',label:'E42',route:'5',age:10,routeWindow:w};const d={now,routeWindow:{available:true,rule:'ciusa-arrival-dwell-600-v1'},feeds:{'vehicle-positions':{fresh:true}},routes:[{vehicles:[v]}],previousService:{vehicles:[v]}};
+assert.equal(offRouteSummary(d,now).vehicles.length,1);assert.equal(offRouteSummary({...d,routeWindow:{available:false}},now).available,false);assert.equal(offRouteSummary(d,now+121).available,false);
+for(const changes of [{continuousDepotSeconds:599},{arrivalAt:null},{criteriaVersion:'continuous-600-v1'},{flagged:false}]){assert.equal(offRouteSummary({...d,previousService:null,routes:[{vehicles:[{...v,routeWindow:{...w,...changes}}]}]},now).vehicles.length,0);}
+const source=fs.readFileSync('dashboard.html','utf8');assert(!source.includes('offRouteCounter'));assert(!source.includes('routePositionBox'));console.log('PASS funzione fuori linea sospesa: nessun contatore o classificazione nella dashboard.');

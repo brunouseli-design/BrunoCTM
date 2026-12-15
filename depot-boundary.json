@@ -1,0 +1,8 @@
+{
+  "id": "ciusa-depot",
+  "name": "Deposito CTM SpA di viale Ciusa",
+  "verified": false,
+  "polygon": [],
+  "source": null,
+  "note": "Perimetro interno non ancora verificato. La fermata GTFS CI0002 non rappresenta il confine del deposito."
+}

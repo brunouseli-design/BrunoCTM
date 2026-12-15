@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {wrHasVerifiedFeedAbsence,wrAnalyze} from './wait-regularity.mjs';
+const at=t=>Date.parse('2026-11-26T'+t+'+01:00')/1000;
+const base={day:'2026-11-26',from:at('12:13:40'),to:at('15:34:09'),missing:25,missingPlannedTimes:[at('12:30:00')]};
+assert(wrHasVerifiedFeedAbsence(base));assert(wrHasVerifiedFeedAbsence({...base,from:at('12:17:36'),to:at('15:35:25'),missing:24}));
+assert(!wrHasVerifiedFeedAbsence({...base,day:'2026-11-25'}));assert(!wrHasVerifiedFeedAbsence({...base,missing:0}));assert(!wrHasVerifiedFeedAbsence({...base,from:at('16:00:00'),to:at('17:00:00')}));assert(!wrHasVerifiedFeedAbsence({...base,missingPlannedTimes:[at('12:20:00')]}));assert(!wrHasVerifiedFeedAbsence(base,[]));assert(!wrHasVerifiedFeedAbsence(base,[{...base,kind:'trip-updates',basis:'archive_metadata_and_protobuf_sha256'}]));
+const rows=[{trip:'a',seq:1,line:'M',direction:'1',destination:'Matteotti',planned:at('12:21:49'),observations:[{label:'E610',at:at('12:17:36')}]},{trip:'b',seq:1,line:'M',direction:'1',destination:'Matteotti',planned:at('12:29:49'),observations:[]},{trip:'c',seq:1,line:'M',direction:'1',destination:'Matteotti',planned:at('15:34:32'),observations:[{label:'E647',at:at('15:35:25')}]}];
+const result=wrAnalyze([{day:base.day,now:at('23:00:00'),rows}], 'M',JSON.stringify(['1','Matteotti']));assert(wrHasVerifiedFeedAbsence(result.intervals[0]));assert.equal(result.mean,null);
+const source=fs.readFileSync('wait-regularity-client.js','utf8');assert(source.includes("' visite programmate senza riscontro'+(wrHasVerifiedFeedAbsence(i)?' · assenza di feed':'')+' · escluso dalla media'"));console.log('PASS dicitura feed: verifica originale richiesta, sola data e canale verificati, sovrapposizione e visita mancante nel vuoto, nessuna inferenza da contatori, medie invariate, posizione testo corretta.');
