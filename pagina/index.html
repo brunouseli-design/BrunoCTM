@@ -198,8 +198,10 @@ Promise.all([fetch('mappa.json').then(r => r.json()), fetch('percorsi.json').the
   kpi(); fila(); reteGrigia();
   const h = location.hash.slice(1);
   const da = [...linee.keys()].find(l => slug(l) === h);
-  if (da) apri(da); else map.fitBounds(L.latLngBounds(Object.values(D.fermate).map(f => [f[0], f[1]])), {padding: [10, 10]});
+  if (da) { apri(da); setTimeout(() => document.getElementById('mappa').scrollIntoView({block: 'start'}), 300); } else map.fitBounds(L.latLngBounds(Object.values(D.fermate).map(f => [f[0], f[1]])), {padding: [10, 10]});
 }).catch(e => { document.getElementById('scheda').innerHTML = `<div class="vuoto">Dati non caricati: ${esc(e)}</div>`; });
+
+addEventListener('hashchange', () => { const h = location.hash.slice(1), da = [...linee.keys()].find(l => slug(l) === h); if (da && da !== scelta.linea) { apri(da); document.getElementById('mappa').scrollIntoView({block: 'start'}); } });
 
 function kpi() {
   const n = {V: 0, C: 0, S: 0, G: 0}; let km = 0;
