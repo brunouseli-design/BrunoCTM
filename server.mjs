@@ -5,7 +5,19 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import {spawn} from 'node:child_process';
 import worker from './dist/server/index.js';
 const DIR = process.env.DATI || '/tmp/osservatorio'; const PORT = +(process.env.PORT || 10000);
-const DIRETTA = process.env.DIRETTA || 'https://ctm-dashboard-diretta.onrender.com';
+const DIRETTA = process.env.DIRETTA || 'https://percorsi-live-q7m3.onrender.com';
+// Chiamate al servizio gemello: entrano con il token condiviso, non con la password
+const FETCH = globalThis.fetch;
+const daGemello = (url, opt = {}) => FETCH(url, {...opt, headers: {...(opt.headers || {}), 'x-lettore-token': process.env.LETTORE_TOKEN || ''}});
+// Accesso con utente e password (ACCESSO_UTENTE, ACCESSO_PASSWORD). Senza password impostata il sito resta chiuso.
+import crypto from 'node:crypto';
+const uguale = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+function autorizzato(req) {
+  const tok = process.env.LETTORE_TOKEN; if (tok && req.headers['x-lettore-token'] && uguale(req.headers['x-lettore-token'], tok)) return true;
+  const u = process.env.ACCESSO_UTENTE, p = process.env.ACCESSO_PASSWORD; if (!u || !p) return false;
+  const h = req.headers.authorization || ''; if (!h.startsWith('Basic ')) return false;
+  const [a, ...b] = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':'); return uguale(a, u) && uguale(b.join(':'), p);
+}
 fs.mkdirSync(DIR, {recursive: true});
 const file = k => path.join(DIR, k.split('/').map(encodeURIComponent).join('/'));
 const oggetto = (k, buf, meta = {}) => ({key: k, size: buf.length, uploaded: new Date(meta.uploaded || Date.now()), customMetadata: meta.customMetadata || {}, httpMetadata: meta.httpMetadata || {},
@@ -36,14 +48,14 @@ function aggiornaOrari() { const g = giornoServizio(), d = new Date(g + 'T12:00:
 
 // ---- intervalli fra i passaggi (vista «Quanto passa tra un bus e l'altro») dal servizio in diretta, nello schema della Release 44
 async function aggiornaIntervalli() {
-  try { const r = await fetch(DIRETTA + '/api/v2/headways-r44', {signal: AbortSignal.timeout(60000)}); if (!r.ok) throw Error('HTTP ' + r.status);
+  try { const r = await daGemello(DIRETTA + '/api/v2/headways-r44', {signal: AbortSignal.timeout(60000)}); if (!r.ok) throw Error('HTTP ' + r.status);
     const v = await r.text(); await BUCKET.put('headways/latest.json', v, {httpMetadata: {contentType: 'application/json'}}); }
   catch (e) { console.log('intervalli:', e.message); } }
 
 // ---- metodo CTM per la vista Linea per linea: percorsi misurati col GPS e scarto sul percorso (servizio ctm-dashboard-diretta)
 const CACHE = {};
 async function prendi(percorso, durata) { const c = CACHE[percorso]; if (c && Date.now() - c.t < durata) return c.v;
-  const r = await fetch(DIRETTA + percorso, {signal: AbortSignal.timeout(60000)}); if (!r.ok) throw Error(percorso + ' HTTP ' + r.status); const v = await r.json(); CACHE[percorso] = {t: Date.now(), v}; return v; }
+  const r = await daGemello(DIRETTA + percorso, {signal: AbortSignal.timeout(60000)}); if (!r.ok) throw Error(percorso + ' HTTP ' + r.status); const v = await r.json(); CACHE[percorso] = {t: Date.now(), v}; return v; }
 const ESCLUSE = new Set(['NN', '1L']); const SOGLIA = 0.8;
 async function metodoCtm() {
   try {
@@ -73,10 +85,17 @@ setInterval(aggiornaIntervalli, 60 * 1000);
 http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+    if (u.pathname !== '/health' && !autorizzato(req)) { res.writeHead(401, {'WWW-Authenticate': 'Basic realm="Osservatorio", charset="UTF-8"', 'Content-Type': 'text/plain; charset=utf-8'}); return res.end('Accesso riservato'); }
+    // Dashboard dei percorsi misurati servita dallo stesso indirizzo (stessa password, niente secondo accesso nel riquadro)
+    if (u.pathname === '/percorsi-misurati') { res.writeHead(301, {Location: '/percorsi-misurati/' + u.search}); return res.end(); }
+    if (u.pathname.startsWith('/percorsi-misurati/')) {
+      const r = await daGemello(DIRETTA + u.pathname.slice('/percorsi-misurati'.length) + u.search, {signal: AbortSignal.timeout(90000)});
+      const h = {'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': r.headers.get('cache-control') || 'no-cache'};
+      res.writeHead(r.status, h); return res.end(Buffer.from(await r.arrayBuffer())); }
     if (u.pathname === '/api/presenti') { const l = async p => (await BUCKET.list({prefix: p, limit: 5000})).objects.map(o => o.key.slice(p.length).replace(/\.json$/, ''));
       res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}); return res.end(JSON.stringify({history: await l('history/'), schedule: await l('schedule/')})); }
     if (u.pathname === '/api/metodo-ctm') { const v = await metodoCtm(); res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}); return res.end(JSON.stringify(v)); }
-    if (u.pathname === '/api/percorsi-linee') { const r = await fetch(DIRETTA + '/percorsi.json'); res.writeHead(r.status, {'Content-Type': 'application/json', 'Cache-Control': 'max-age=3600'}); return res.end(Buffer.from(await r.arrayBuffer())); }
+    if (u.pathname === '/api/percorsi-linee') { const r = await daGemello(DIRETTA + '/percorsi.json'); res.writeHead(r.status, {'Content-Type': 'application/json', 'Cache-Control': 'max-age=3600'}); return res.end(Buffer.from(await r.arrayBuffer())); }
     if (req.method !== 'GET' && req.method !== 'HEAD' && (/^\/api\/(history|schedule|headways|fleet-peaks-reader|archive-save-status|operations|reader-source)$/.test(u.pathname) || /-work$/.test(u.pathname))
         && (!process.env.LETTORE_TOKEN || req.headers['x-lettore-token'] !== process.env.LETTORE_TOKEN)) { res.writeHead(401, {'Content-Type': 'text/plain'}); return res.end('Non autorizzato'); }
     const chunks = []; for await (const c of req) chunks.push(c);
