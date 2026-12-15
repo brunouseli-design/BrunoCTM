@@ -3,7 +3,9 @@
 
 Non legge e non scrive l'archivio della raccolta ctm-monitor. Legge solo:
 - lo statico GTFS pubblico (all'avvio, al cambio di giornata di servizio e ogni 6 ore);
-- le VehiclePositions pubbliche ogni 30 secondi.
+- le VehiclePositions pubbliche ogni 30 secondi;
+- le TripUpdates pubbliche ogni 30 secondi: per ogni mezzo abbinato a una corsa si riporta il ritardo che l'AVM
+  prevede alla sua prossima fermata (ritardo_avm_s), accanto allo scarto misurato da noi sul percorso.
 Serve i file della dashboard e due indirizzi:
 - /api/programma : varianti e corse della giornata di servizio corrente (stesso identificativo di variante del motore);
 - /api/osservato : per ogni corsa del programma, prima e ultima ora in cui il suo trip_id compare nelle posizioni,
@@ -20,6 +22,7 @@ from google.transit import gtfs_realtime_pb2 as pb
 
 STATIC = 'https://flashnetctm.miz.it/download/gtfs/estrazione_gtfs.zip'
 VP = 'https://flashnetctm.miz.it/download/gtfs/gtfs-rt-vehicle-positions.pb'
+TU = 'https://flashnetctm.miz.it/download/gtfs/gtfs-rt-trip-updates.pb'
 TZ = ZoneInfo('Europe/Rome')
 POLL = 30
 QUI = Path(__file__).resolve().parent / 'pagina'
@@ -198,7 +201,8 @@ RIC = {'corridoio_m': 40, 'anticipo_max_s': 300, 'ritardo_max_s': 1200, 'fresco_
 def nuovo_osservato(prog):
     g = date.fromisoformat(prog['giornata'])
     return {'giornata': prog['giornata'], 'avvio_s': int(time.time() - mezzanotte(g)), 'letture': 0,
-            'ultima_lettura_s': None, 'prima_lettura_s': None, 'mezzi_ora': None, 'vist': {}, 'ric': {}, 'mezzi': [], 'metodo': RIC}
+            'ultima_lettura_s': None, 'prima_lettura_s': None, 'mezzi_ora': None, 'vist': {}, 'ric': {}, 'mezzi': [], 'metodo': RIC,
+            'tu': {'letture': 0, 'ultima_lettura_s': None, 'corse_con_previsione': 0, 'corse_nel_feed': 0}, '_tu': {}}
 
 
 def aggiorna_programma():
@@ -218,6 +222,29 @@ def aggiorna_programma():
     prog['_ferm'] = {v[0]: v[4] for v in prog['varianti']}
     LOG.info('programma %s: %d corse, %d varianti, %d con percorso misurato', prog['giornata'], len(prog['corse']), len(prog['varianti']),
              sum(1 for P in prog['_percorsi'].values() if P and P['misurato']))
+
+
+def leggi_previsioni():
+    """TripUpdates dell'AVM: per ogni corsa del programma di oggi, ritardo previsto a ciascuna fermata (stop_id -> secondi)."""
+    with LOCK: prog = STATO['programma']; oss = STATO['osservato']
+    if not prog: return
+    m = pb.FeedMessage(); m.ParseFromString(scarica(TU, 20 * 1024 * 1024))
+    mz = mezzanotte(date.fromisoformat(prog['giornata']))
+    ritardi, nel_feed = {}, 0
+    for e in m.entity:
+        if not e.HasField('trip_update'): continue
+        tu = e.trip_update; nel_feed += 1
+        x = prog['_trip'].get(tu.trip.trip_id) if tu.trip.trip_id else None
+        if not x: continue
+        d = {}
+        for u in tu.stop_time_update:
+            if u.HasField('arrival') and u.arrival.HasField('delay'): d[u.stop_id] = u.arrival.delay
+            elif u.HasField('departure') and u.departure.HasField('delay'): d[u.stop_id] = u.departure.delay
+        if d: ritardi[x[0]] = d
+    with LOCK:
+        oss['_tu'] = ritardi
+        t = oss['tu']; t['letture'] += 1; t['corse_con_previsione'] = len(ritardi); t['corse_nel_feed'] = nel_feed
+        t['ultima_lettura_s'] = int(m.header.timestamp - mz) if m.header.timestamp else int(time.time() - mz)
 
 
 def leggi_posizioni():
@@ -244,6 +271,9 @@ def leggi_posizioni():
             else: r[1] = min(r[1], t); r[2] = max(r[2], t); r[3] += 1
         oss['mezzi_ora'] = len(mezzi)
         ricostruisci(prog, oss, m, mz, ora)
+        for rec in oss['mezzi']:   # previsione AVM alla prossima fermata del mezzo, sulla stessa corsa
+            d = oss['_tu'].get(rec['corsa']) if rec.get('corsa') is not None else None
+            if d and rec.get('prossima_fermata') in d: rec['ritardo_avm_s'] = int(d[rec['prossima_fermata']])
 
 
 def ricostruisci(prog, oss, m, mz, ora):
@@ -321,6 +351,10 @@ def ciclo():
             p = STATO['programma']
             if not p or p['giornata'] != giornata_servizio().isoformat() or time.time() - ultimo_statico > 6 * 3600:
                 aggiorna_programma(); ultimo_statico = time.time()
+            try: leggi_previsioni()
+            except Exception as e:
+                LOG.warning('errore trip-updates: %s', e)
+                with LOCK: STATO['errori'] = (STATO['errori'] + [[datetime.now(TZ).isoformat(timespec='seconds'), 'trip-updates: ' + str(e)[:180]]])[-20:]
             leggi_posizioni()
         except Exception as e:
             LOG.warning('errore: %s', e)
@@ -356,7 +390,7 @@ class Gestore(SimpleHTTPRequestHandler):
             with LOCK:
                 o = STATO['osservato']
                 if not o: return self.json({'errore': 'in preparazione'}, 503)
-                doc = {k: v for k, v in o.items() if k not in ('vist', 'ric')}
+                doc = {k: v for k, v in o.items() if k not in ('vist', 'ric', '_tu')}
                 doc.update(corse=sorted(o['vist'].values()), ricostruite=sorted(o['ric'].values()), campi=['indice_corsa_nel_programma', 'primo_avvistamento_s', 'ultimo_avvistamento_s', 'posizioni'],
                            generato=datetime.now(TZ).isoformat(timespec='seconds'), servizio_avviato=STATO['avvio'], errori=STATO['errori'][-3:])
             return self.json(doc)
