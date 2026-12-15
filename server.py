@@ -586,7 +586,32 @@ class Gestore(SimpleHTTPRequestHandler):
             dati = gzip.compress(dati, 5); self.send_header('Content-Encoding', 'gzip')
         self.send_header('Content-Length', str(len(dati))); self.end_headers(); self.wfile.write(dati)
 
+    def autorizzato(self):
+        """Accesso con utente e password (variabili ACCESSO_UTENTE e ACCESSO_PASSWORD); il servizio gemello entra con il token condiviso."""
+        import base64, hmac
+        tok = os.environ.get('LETTORE_TOKEN', '')
+        if tok and hmac.compare_digest(self.headers.get('x-lettore-token', ''), tok): return True
+        u, pw = os.environ.get('ACCESSO_UTENTE', ''), os.environ.get('ACCESSO_PASSWORD', '')
+        if not u or not pw: return False               # senza password impostata il sito resta chiuso
+        h = self.headers.get('Authorization', '')
+        if h.startswith('Basic '):
+            try:
+                a, _, b = base64.b64decode(h[6:]).decode('utf-8').partition(':')
+                if hmac.compare_digest(a, u) and hmac.compare_digest(b, pw): return True
+            except Exception: pass
+        return False
+
+    def nega(self):
+        corpo = 'Accesso riservato'.encode()
+        self.send_response(401); self.send_header('WWW-Authenticate', 'Basic realm="Osservatorio", charset="UTF-8"')
+        self.send_header('Content-Type', 'text/plain; charset=utf-8'); self.send_header('Content-Length', str(len(corpo))); super().end_headers(); self.wfile.write(corpo)
+
+    def do_HEAD(self):
+        if not self.autorizzato(): return self.nega()
+        return super().do_HEAD()
+
     def do_GET(self):
+        if self.path != '/health' and not self.autorizzato(): return self.nega()
         p = self.path.split('?')[0]
         if p == '/health': return self.json({'ok': True})
         if p == '/api/programma':

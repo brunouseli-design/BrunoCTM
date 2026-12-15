@@ -24,7 +24,7 @@ RADICE_ID = os.environ.get('DRIVE_CARTELLA', '1M9my-GTUEhhGiLiTjM79_0tkyvcilfGA'
 DR_ID = os.environ.get('DRIVE_DR', '1AVsRYHDOsRqBx6wG-9oxoljexGHcFLe6')            # BRUNO — DISASTER RECOVERY / 01 – Archivi GTFS originali
 RISULTATI_ID = os.environ.get('DRIVE_RISULTATI', '1GeYwAO5lhp0Ii1jW7Wf6mn1mvKVHfoyv')  # Osservatorio R44 – risultati calcolati (Editor)
 LAVORO = Path(os.environ.get('ARCHIVIO_LOCALE', '/tmp/archivio-drive'))
-OSSERVATORIO = os.environ.get('OSSERVATORIO', 'https://ctm-osservatorio-r44.onrender.com')
+OSSERVATORIO = os.environ.get('OSSERVATORIO', 'https://osservatorio-r44-q7m3.onrender.com')
 TOKEN = os.environ.get('LETTORE_TOKEN', '')
 STATO = {'attivo': False, 'ultimo_giro': None, 'giornate': {}, 'errore': None, 'chiave_presente': False}
 NOME = re.compile(r'^(\d{8}T\d{6})Z-(vehicle-positions|trip-updates)\.pb$')
@@ -140,7 +140,7 @@ LETTORI, STORICO = {}, {}   # lettori delle giornate in corso; storico gia' calc
 
 def presenti():
     try:
-        with urlopen(OSSERVATORIO + '/api/presenti', timeout=90) as r: d = json.load(r)
+        with urlopen(Request(OSSERVATORIO + '/api/presenti', headers={'x-lettore-token': TOKEN}), timeout=90) as r: d = json.load(r)
         return set(d.get('history', [])), set(d.get('schedule', []))
     except Exception: return set(), set()
 
