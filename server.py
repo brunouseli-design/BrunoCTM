@@ -23,13 +23,18 @@ from google.transit import gtfs_realtime_pb2 as pb
 STATIC = 'https://flashnetctm.miz.it/download/gtfs/estrazione_gtfs.zip'
 VP = 'https://flashnetctm.miz.it/download/gtfs/gtfs-rt-vehicle-positions.pb'
 TU = 'https://flashnetctm.miz.it/download/gtfs/gtfs-rt-trip-updates.pb'
+# Struttura nuova pubblicata dall'AVM (dicembre 2026): stessi contenuti, codice corsa a 17 cifre
+# '0007' + codice di 6 cifre + ultime 7 cifre del codice corsa dello statico (che resta a 11 cifre).
+VP2 = 'https://flashnetctm.miz.it/download/gtfs/gtfs-rt-vehicle-positions_v2.pb'
+TU2 = 'https://flashnetctm.miz.it/download/gtfs/gtfs-rt-trip-updates_v2.pb'
+SA = 'https://flashnetctm.miz.it/download/gtfs/gtfs-rt-service-alerts.pb'
 TZ = ZoneInfo('Europe/Rome')
 POLL = 30
 QUI = Path(__file__).resolve().parent / 'pagina'
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
 LOG = logging.getLogger('live')
 LOCK = threading.Lock()
-STATO = {'programma': None, 'osservato': None, 'errori': [], 'avvio': datetime.now(TZ).isoformat(timespec='seconds')}
+STATO = {'programma': None, 'osservato': None, 'osservato2': None, 'qualita': {}, 'avvisi': [], 'errori': [], 'avvio': datetime.now(TZ).isoformat(timespec='seconds')}
 
 
 def scarica(url, limite=60 * 1024 * 1024):
@@ -202,33 +207,45 @@ def nuovo_osservato(prog):
     g = date.fromisoformat(prog['giornata'])
     return {'giornata': prog['giornata'], 'avvio_s': int(time.time() - mezzanotte(g)), 'letture': 0,
             'ultima_lettura_s': None, 'prima_lettura_s': None, 'mezzi_ora': None, 'vist': {}, 'ric': {}, 'mezzi': [], 'metodo': RIC,
-            'tu': {'letture': 0, 'ultima_lettura_s': None, 'corse_con_previsione': 0, 'corse_nel_feed': 0}, '_tu': {}}
+            'tu': {'letture': 0, 'ultima_lettura_s': None, 'corse_con_previsione': 0, 'corse_nel_feed': 0}, '_tu': {},
+            'serie': [], '_flotta': {}, '_pass': [], '_ultima_k': {}}
 
 
 def aggiorna_programma():
     g = giornata_servizio()
     prog = costruisci_programma(g)
     with LOCK:
-        vecchio = STATO['osservato']
         STATO['programma'] = prog
-        if not vecchio or vecchio['giornata'] != prog['giornata']: STATO['osservato'] = nuovo_osservato(prog)
-        elif STATO.get('_vecchio_trip'):   # stesso giorno, statico ricaricato: si riportano gli avvistamenti sui nuovi indici
-            nuovo_k = {k_old: prog['_trip'][tid][0] for tid, (k_old, _, _) in STATO['_vecchio_trip'].items() if tid in prog['_trip']}
-            vecchio['vist'] = {nuovo_k[k]: [nuovo_k[k]] + r[1:] for k, r in vecchio['vist'].items() if k in nuovo_k}
-            vecchio['ric'] = {nuovo_k[k]: [nuovo_k[k]] + r[1:] for k, r in vecchio['ric'].items() if k in nuovo_k}
+        for chiave in ('osservato', 'osservato2'):
+            vecchio = STATO[chiave]
+            if not vecchio or vecchio['giornata'] != prog['giornata']: STATO[chiave] = nuovo_osservato(prog)
+            elif STATO.get('_vecchio_trip'):   # stesso giorno, statico ricaricato: si riportano gli avvistamenti sui nuovi indici
+                nuovo_k = {k_old: prog['_trip'][tid][0] for tid, (k_old, _, _) in STATO['_vecchio_trip'].items() if tid in prog['_trip']}
+                vecchio['vist'] = {nuovo_k[k]: [nuovo_k[k]] + r[1:] for k, r in vecchio['vist'].items() if k in nuovo_k}
+                vecchio['ric'] = {nuovo_k[k]: [nuovo_k[k]] + r[1:] for k, r in vecchio['ric'].items() if k in nuovo_k}
+                vecchio['_tu'] = {}; vecchio['_ultima_k'] = {}
         STATO['_vecchio_trip'] = prog['_trip']
     fer = {**prog['fermate']}
     prog['_percorsi'] = {v[0]: percorso_variante(v, fer) for v in prog['varianti']}
     prog['_ferm'] = {v[0]: v[4] for v in prog['varianti']}
+    prog['_coda7'] = {tid[-7:]: tid for tid in prog['_trip']}          # codice corsa nuovo -> statico
+    prog['_dir'] = {v[0]: v[2] for v in prog['varianti']}
+    per_fermata = defaultdict(list)                                     # fermata -> [(corsa, indice della fermata)]
+    for i, (pid, _, _) in enumerate(prog['corse']):
+        for k, f in enumerate(prog['_ferm'][pid]): per_fermata[f].append((i, k))
+    prog['_per_fermata'] = per_fermata
     LOG.info('programma %s: %d corse, %d varianti, %d con percorso misurato', prog['giornata'], len(prog['corse']), len(prog['varianti']),
              sum(1 for P in prog['_percorsi'].values() if P and P['misurato']))
 
 
-def leggi_previsioni():
+def leggi_previsioni(chiave='osservato', url=TU, v2=False):
     """TripUpdates dell'AVM: per ogni corsa del programma di oggi, ritardo previsto a ciascuna fermata (stop_id -> secondi)."""
-    with LOCK: prog = STATO['programma']; oss = STATO['osservato']
-    if not prog: return
-    m = pb.FeedMessage(); m.ParseFromString(scarica(TU, 20 * 1024 * 1024))
+    with LOCK: prog = STATO['programma']; oss = STATO[chiave]
+    if not prog or '_coda7' not in prog: return
+    raw = scarica(url, 20 * 1024 * 1024)
+    m = pb.FeedMessage(); m.ParseFromString(raw)
+    if v2: analizza_feed('trip-updates_v2', url, raw, m, prog, 'trip_update'); converti_v2(prog, m, 'trip_update')
+    elif chiave == 'osservato': analizza_feed('trip-updates', url, raw, m, prog, 'trip_update')
     mz = mezzanotte(date.fromisoformat(prog['giornata']))
     ritardi, nel_feed = {}, 0
     for e in m.entity:
@@ -247,10 +264,17 @@ def leggi_previsioni():
         t['ultima_lettura_s'] = int(m.header.timestamp - mz) if m.header.timestamp else int(time.time() - mz)
 
 
-def leggi_posizioni():
-    with LOCK: prog = STATO['programma']; oss = STATO['osservato']
-    if not prog: return
-    m = pb.FeedMessage(); m.ParseFromString(scarica(VP, 20 * 1024 * 1024))
+def leggi_posizioni(chiave='osservato', url=VP, v2=False):
+    with LOCK: prog = STATO['programma']; oss = STATO[chiave]
+    if not prog or '_coda7' not in prog: return
+    raw = scarica(url, 20 * 1024 * 1024)
+    m = pb.FeedMessage(); m.ParseFromString(raw)
+    if v2:
+        analizza_feed('vehicle-positions_v2', url, raw, m, prog, 'vehicle')
+        confronta_v1_v2(m)
+        converti_v2(prog, m, 'vehicle')
+    else:
+        analizza_feed('vehicle-positions', url, raw, m, prog, 'vehicle'); STATO['_ultimo_vp1'] = m
     g = date.fromisoformat(prog['giornata']); mz = mezzanotte(g); ora = time.time()
     mezzi = set()
     with LOCK:
@@ -274,6 +298,7 @@ def leggi_posizioni():
         for rec in oss['mezzi']:   # previsione AVM alla prossima fermata del mezzo, sulla stessa corsa
             d = oss['_tu'].get(rec['corsa']) if rec.get('corsa') is not None else None
             if d and rec.get('prossima_fermata') in d: rec['ritardo_avm_s'] = int(d[rec['prossima_fermata']])
+        if v2: aggiorna_extra(prog, oss, mz, ora)
 
 
 def ricostruisci(prog, oss, m, mz, ora):
@@ -339,9 +364,155 @@ def completa(rec, P, prog, i, pos):
     pid = prog['corse'][i][0]
     ferm = next(v[4] for v in prog['varianti'] if v[0] == pid) if '_ferm' not in prog else prog['_ferm'][pid]
     f, k = prossima_fermata(P, ferm, mm)
-    rec.update(scarto_s=int(sc), progressiva_m=int(mm), lunghezza_m=int(P['prog'][-1]), prossima_fermata=f,
+    rec.update(scarto_s=int(sc), progressiva_m=int(mm), lunghezza_m=int(P['prog'][-1]), prossima_fermata=f, k_prossima=k,
                nome_prossima=(prog['fermate'].get(f) or [0, 0, f])[2],
                fase='in_attesa' if rec['ts'] < prog['corse'][i][1] else 'in_corsa')
+
+
+TRAZIONE = lambda m: 'elettrico' if m.upper().startswith('E') else 'idrogeno' if m.startswith('9') else 'filobus' if m.startswith('7') else 'diesel'
+
+
+def converti_v2(prog, m, campo):
+    """Riporta il codice corsa nuovo (17 cifre) al codice dello statico tramite le ultime 7 cifre, uniche nella giornata."""
+    for e in m.entity:
+        if not e.HasField(campo): continue
+        t = getattr(e, campo).trip
+        if len(t.trip_id) == 17:
+            s = prog['_coda7'].get(t.trip_id[-7:])
+            if s: t.trip_id = s
+
+
+def campi_presenti(msg, pre, c):
+    for d, v in msg.ListFields():
+        k = pre + d.name
+        rip = getattr(d, 'is_repeated', None)
+        rip = d.label == 3 if rip is None else rip
+        for x in (v if rip else [v]):
+            c[k] += 1
+            if hasattr(x, 'ListFields'): campi_presenti(x, k + '.', c)
+
+
+def analizza_feed(nome, url, raw, m, prog, campo):
+    """Qualita' e struttura di un feed: campi presenti, codici corsa riconosciuti nello statico, direzione, freschezza."""
+    from collections import Counter
+    c = Counter(); campi_presenti(m, '', c)
+    n = len(m.entity); abb = dirok = 0; dirs = Counter(); codici = Counter(); lun = Counter(); eta = []
+    trip = prog['_trip']; ora = time.time()
+    for e in m.entity:
+        if not e.HasField(campo): continue
+        x = getattr(e, campo); t = x.trip; tid = t.trip_id
+        lun[len(tid)] += 1
+        s = prog['_coda7'].get(tid[-7:]) if len(tid) == 17 else tid
+        if len(tid) == 17: codici[tid[4:10]] += 1
+        if s in trip:
+            abb += 1
+            pid = prog['corse'][trip[s][0]][0]
+            if str(t.direction_id) == prog['_dir'].get(pid, ''): dirok += 1
+        dirs[t.direction_id] += 1
+        if campo == 'vehicle' and x.timestamp: eta.append(ora - x.timestamp)
+    q = {'url': url, 'letto': datetime.now(TZ).isoformat(timespec='seconds'), 'byte': len(raw), 'versione': m.header.gtfs_realtime_version,
+         'intestazione_ts': m.header.timestamp, 'ritardo_intestazione_s': int(ora - m.header.timestamp) if m.header.timestamp else None,
+         'entita': n, 'corse_riconosciute': abb, 'direzione_coerente': dirok, 'direzioni': {str(k): v for k, v in dirs.items()},
+         'lunghezza_codice_corsa': {str(k): v for k, v in lun.items()}, 'codici_6_cifre': dict(codici.most_common(20)),
+         'campi': {k: v for k, v in sorted(c.items()) if k.startswith('entity.')},
+         'eta_posizioni_mediana_s': int(statistics.median(eta)) if eta else None}
+    with LOCK: STATO['qualita'][nome] = q
+
+
+def confronta_v1_v2(m2):
+    m1 = STATO.get('_ultimo_vp1')
+    if not m1: return
+    a = {e.vehicle.vehicle.id: e.vehicle for e in m1.entity if e.HasField('vehicle')}
+    b = {e.vehicle.vehicle.id: e.vehicle for e in m2.entity if e.HasField('vehicle')}
+    com = set(a) & set(b)
+    stesse = sum(1 for k in com if (a[k].position.latitude, a[k].position.longitude, a[k].timestamp) == (b[k].position.latitude, b[k].position.longitude, b[k].timestamp))
+    coda = sum(1 for k in com if a[k].trip.trip_id[-7:] == b[k].trip.trip_id[-7:])
+    with LOCK: STATO['qualita']['confronto_posizioni'] = {'mezzi_vecchio': len(a), 'mezzi_nuovo': len(b), 'in_comune': len(com),
+        'stessa_posizione_e_ora': stesse, 'stessa_corsa': coda, 'scarto_intestazioni_s': int(m2.header.timestamp - m1.header.timestamp)}
+
+
+def aggiorna_extra(prog, oss, mz, ora):
+    """Per la dashboard nuova: serie dei mezzi in linea, flotta del giorno, passaggi alle fermate."""
+    t = int(ora - mz); per_tr = defaultdict(int); in_linea = 0
+    fl = oss['_flotta']
+    for rec in oss['mezzi']:
+        mid = str(rec['id']); tr = TRAZIONE(mid); per_tr[tr] += 1
+        if rec['stato'] in ('visto', 'ricostruito'): in_linea += 1
+        r = fl.get(mid)
+        if r is None: fl[mid] = r = {'trazione': tr, 'prima_s': rec['ts'], 'ultima_s': rec['ts'], 'letture': 0, 'linee': {}}
+        r['ultima_s'] = rec['ts']; r['letture'] += 1
+        if rec.get('linea'): r['linee'][rec['linea']] = r['linee'].get(rec['linea'], 0) + 1
+        k = rec.get('k_prossima'); i = rec.get('corsa')
+        if k is None or i is None or rec.get('fase') != 'in_corsa': continue
+        pid = prog['corse'][i][0]; chiave = (mid, i); prima = oss['_ultima_k'].get(chiave)
+        if prima is not None and k > prima:
+            ferm = prog['_ferm'][pid]; ore = prog['_ore'][i]
+            for kk in range(prima, min(k, len(ferm))):
+                oss['_pass'].append([rec['ts'], ferm[kk], rec.get('linea'), prog['_dir'].get(pid, ''), mid, i, ore[kk]])
+        oss['_ultima_k'][chiave] = k
+    oss['serie'].append([t, len(oss['mezzi']), in_linea, per_tr.get('elettrico', 0), per_tr.get('diesel', 0), per_tr.get('filobus', 0), per_tr.get('idrogeno', 0)])
+    oss['_pass'] = [p for p in oss['_pass'] if p[0] > t - 3 * 3600]
+
+
+def intervalli(prog, oss, finestra=3600):
+    """Per linea e senso: intervalli fra passaggi consecutivi alla stessa fermata nell'ultima ora, osservati e programmati."""
+    t = oss['ultima_lettura_s'] or 0
+    da = max(t - finestra, (oss['prima_lettura_s'] or t) + 120)   # confronto solo sul periodo osservato
+    oss_g, prog_g = defaultdict(list), defaultdict(list)
+    for ts, f, ln, d, mid, i, tp in oss['_pass']:
+        if ts >= da and ln: oss_g[(ln, d, f)].append(ts)
+    for (ln, d, f) in list(oss_g):
+        for i, k in prog['_per_fermata'].get(f, []):
+            if prog['_linea'][i] != ln or prog['_dir'].get(prog['corse'][i][0], '') != d: continue
+            tp = prog['_ore'][i][k]
+            if tp is not None and da <= tp <= t: prog_g[(ln, d, f)].append(tp)
+    righe = defaultdict(lambda: {'oss': [], 'prog': [], 'pass_oss': 0, 'pass_prog': 0, 'fermate': 0})
+    for key, v in oss_g.items():
+        r = righe[(key[0], key[1])]; r['fermate'] += 1; r['pass_oss'] += len(v); r['pass_prog'] += len(prog_g.get(key, []))
+        for lst, src in ((r['oss'], sorted(v)), (r['prog'], sorted(prog_g.get(key, [])))):
+            lst.extend(b - a for a, b in zip(src, src[1:]) if b > a)
+    out = []
+    for (ln, d), r in sorted(righe.items()):
+        def att(h): return round(sum(x * x for x in h) / (2 * sum(h))) if h else None
+        def cv(h): return round(statistics.pstdev(h) / statistics.mean(h), 2) if len(h) > 1 else None
+        out.append({'linea': ln, 'dir': d, 'fermate': r['fermate'], 'passaggi_osservati': r['pass_oss'], 'passaggi_programmati': r['pass_prog'],
+                    'intervallo_mediano_oss_s': int(statistics.median(r['oss'])) if r['oss'] else None,
+                    'intervallo_mediano_prog_s': int(statistics.median(r['prog'])) if r['prog'] else None,
+                    'attesa_media_oss_s': att(r['oss']), 'attesa_media_prog_s': att(r['prog']), 'irregolarita_oss': cv(r['oss']), 'irregolarita_prog': cv(r['prog'])})
+    return {'da_s': da, 'righe': out}
+
+
+def prossimi(prog, oss, fermata, dopo=3600):
+    t = oss['ultima_lettura_s'] or 0
+    mezzo = {m['corsa']: m for m in oss['mezzi'] if m.get('corsa') is not None}
+    passati = {(p[5], p[1]): p[0] for p in oss['_pass'] if p[1] == fermata}
+    out = []
+    for i, k in prog['_per_fermata'].get(fermata, []):
+        tp = prog['_ore'][i][k]
+        if tp is None or not (t - 900 <= tp <= t + dopo): continue
+        pid = prog['corse'][i][0]; ferm = prog['_ferm'][pid]
+        if k == len(ferm) - 1: continue        # capolinea di arrivo
+        rit = oss['_tu'].get(i, {}).get(fermata); m = mezzo.get(i)
+        out.append({'corsa': i, 'linea': prog['_linea'][i], 'verso': (prog['fermate'].get(ferm[-1]) or [0, 0, ferm[-1]])[2], 'programmata_s': tp,
+                    'ritardo_avm_s': rit, 'prevista_s': tp + rit if rit is not None else None, 'mezzo': m['id'] if m else None,
+                    'scarto_s': m.get('scarto_s') if m else None, 'passato_s': passati.get((i, fermata))})
+    return sorted(out, key=lambda r: r['prevista_s'] or r['programmata_s'])
+
+
+def leggi_avvisi():
+    raw = scarica(SA, 5 * 1024 * 1024); m = pb.FeedMessage(); m.ParseFromString(raw)
+    testo = lambda ts: next((x.text for x in ts.translation), '') if ts else ''
+    av = []
+    for e in m.entity:
+        if not e.HasField('alert'): continue
+        a = e.alert
+        av.append({'id': e.id, 'titolo': testo(a.header_text), 'descrizione': testo(a.description_text), 'causa': a.cause, 'effetto': a.effect,
+                   'periodi': [[p.start, p.end] for p in a.active_period],
+                   'riguarda': [{'linea': x.route_id, 'fermata': x.stop_id, 'corsa': x.trip.trip_id} for x in a.informed_entity]})
+    with LOCK:
+        STATO['avvisi'] = av
+        STATO['qualita']['service-alerts'] = {'url': SA, 'letto': datetime.now(TZ).isoformat(timespec='seconds'), 'byte': len(raw),
+                                               'intestazione_ts': m.header.timestamp, 'entita': len(m.entity)}
 
 
 def ciclo():
@@ -356,6 +527,12 @@ def ciclo():
                 LOG.warning('errore trip-updates: %s', e)
                 with LOCK: STATO['errori'] = (STATO['errori'] + [[datetime.now(TZ).isoformat(timespec='seconds'), 'trip-updates: ' + str(e)[:180]]])[-20:]
             leggi_posizioni()
+            for f, nome in ((lambda: leggi_previsioni('osservato2', TU2, True), 'trip-updates_v2'),
+                            (lambda: leggi_posizioni('osservato2', VP2, True), 'vehicle-positions_v2'), (leggi_avvisi, 'service-alerts')):
+                try: f()
+                except Exception as e:
+                    LOG.warning('errore %s: %s', nome, e)
+                    with LOCK: STATO['errori'] = (STATO['errori'] + [[datetime.now(TZ).isoformat(timespec='seconds'), nome + ': ' + str(e)[:180]]])[-20:]
         except Exception as e:
             LOG.warning('errore: %s', e)
             with LOCK: STATO['errori'] = (STATO['errori'] + [[datetime.now(TZ).isoformat(timespec='seconds'), str(e)[:200]]])[-20:]
@@ -394,6 +571,27 @@ class Gestore(SimpleHTTPRequestHandler):
                 doc.update(corse=sorted(o['vist'].values()), ricostruite=sorted(o['ric'].values()), campi=['indice_corsa_nel_programma', 'primo_avvistamento_s', 'ultimo_avvistamento_s', 'posizioni'],
                            generato=datetime.now(TZ).isoformat(timespec='seconds'), servizio_avviato=STATO['avvio'], errori=STATO['errori'][-3:])
             return self.json(doc)
+        if p.startswith('/api/v2/'):
+            from urllib.parse import parse_qs
+            q = parse_qs(self.path.split('?', 1)[1]) if '?' in self.path else {}
+            with LOCK:
+                prog = STATO['programma']; o = STATO['osservato2']
+                if not prog or not o or not o['letture']: return self.json({'errore': 'in preparazione'}, 503)
+                if p == '/api/v2/osservato':
+                    doc = {k: v for k, v in o.items() if not k.startswith('_') and k not in ('vist', 'ric')}
+                    doc.update(corse=sorted(o['vist'].values()), ricostruite=sorted(o['ric'].values()), generato=datetime.now(TZ).isoformat(timespec='seconds'),
+                               servizio_avviato=STATO['avvio'], errori=STATO['errori'][-5:],
+                               flotta=[[k, r['trazione'], r['prima_s'], r['ultima_s'], r['letture'], max(r['linee'], key=r['linee'].get) if r['linee'] else None] for k, r in sorted(o['_flotta'].items())])
+                    return self.json(doc)
+                if p == '/api/v2/qualita': return self.json({'feed': STATO['qualita'], 'errori': STATO['errori'][-10:], 'generato': datetime.now(TZ).isoformat(timespec='seconds')})
+                if p == '/api/v2/intervalli': return self.json({'ora_s': o['ultima_lettura_s'], **intervalli(prog, o)})
+                if p == '/api/v2/fermata':
+                    f = (q.get('id') or [''])[0]
+                    return self.json({'fermata': f, 'nome': (prog['fermate'].get(f) or [0, 0, f])[2], 'ora_s': o['ultima_lettura_s'], 'corse': prossimi(prog, o, f)})
+                if p == '/api/v2/avvisi': return self.json({'avvisi': STATO['avvisi']})
+                if p == '/api/v2/passaggi': return self.json({'campi': ['ora_s', 'fermata', 'linea', 'dir', 'mezzo', 'corsa', 'programmata_s'], 'passaggi': o['_pass'][-6000:]})
+            return self.json({'errore': 'indirizzo sconosciuto'}, 404)
+        if p in ('/nuova', '/nuova/'): self.path = '/nuova.html'
         return super().do_GET()
 
 

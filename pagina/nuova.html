@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CTM SpA · Osservatorio del servizio · feed nuovi</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#172b3e,#e6eef3);--muted:light-dark(#617484,#93a7b4);--navy:#102e42;--teal:light-dark(#087c78,#3fb8b2);--mint:light-dark(#dff3ed,#123c38);--bg:light-dark(#f3f6f7,#0b1a24);--card:light-dark(#ffffff,#10222e);--line:light-dark(#dde5e9,#203543);--chip:light-dark(#e8f0f4,#1b3342);--amber:#e8a317;--red:#c0392b;--blue:#2f7de1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+h1,h2,h3{margin:0;letter-spacing:-.02em}
+header{background:var(--navy);color:#fff;padding:22px 4.5% 26px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:.03em}
+.logo{border:1px solid #ffffff55;padding:5px 9px;border-radius:10px;font-size:20px}
+.brand small{display:block;color:#afc5d1;font-weight:450;letter-spacing:0}
+header h1{font-weight:600;font-size:clamp(26px,3.6vw,36px);line-height:1.15;margin:22px 0 8px}
+header p{color:#b6cbd4;max-width:820px;margin:0}
+.stato{display:inline-block;margin-top:14px;font-size:13px;color:#dff3ed;background:#ffffff14;border:1px solid #ffffff30;border-radius:8px;padding:6px 10px}
+nav{position:sticky;top:0;z-index:1000;background:var(--card);border-bottom:1px solid var(--line);padding:8px 4.5%;display:flex;gap:6px;overflow-x:auto}
+nav a{white-space:nowrap;text-decoration:none;color:var(--ink);font-size:13px;font-weight:650;padding:7px 11px;border-radius:7px;background:var(--chip)}
+nav a:hover{background:var(--mint)}
+main{max-width:1500px;margin:0 auto;padding:20px 4.5% 50px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:20px;scroll-margin-top:60px}
+section h2{font-size:22px}
+.sub{color:var(--muted);font-size:13px;margin:4px 0 14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.kpi label{display:block;color:var(--muted);font-size:13px;font-weight:600}
+.kpi strong{font-size:30px;letter-spacing:-.04em;display:block;margin-top:2px;font-weight:650;font-variant-numeric:tabular-nums}
+.kpi strong small{font-size:13px;color:var(--muted);font-weight:500}
+.kpi small{display:block;color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:right;color:var(--muted);font-weight:650;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child,.sx{text-align:left}
+.scroll{overflow-x:auto}
+tr.cl{cursor:pointer}tr.cl:hover{background:var(--chip)}tr.aperta{background:var(--mint)}
+.det td{padding:4px 0 12px}
+.det table{background:var(--bg);font-size:12px}
+.nota{font-size:12px;color:var(--muted);margin-top:10px}
+.chip{display:inline-block;background:var(--chip);border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.ok{color:var(--teal);font-weight:700}.ko{color:var(--red);font-weight:700}.at{color:var(--amber);font-weight:700}
+.griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.box h3{font-size:15px;margin-bottom:6px}
+#mappa{height:560px;border-radius:10px;border:1px solid var(--line);background:light-dark(#eef3f5,#0e1f2a)}
+.legenda{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0}
+.legenda span::before{content:'●';margin-right:4px;color:var(--c)}
+.cerca{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.cerca input{flex:1;min-width:240px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.btn{border:1px solid var(--line);background:var(--chip);border-radius:7px;padding:7px 12px;font-weight:650;font-size:13px}
+.btn[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+svg text{fill:var(--muted);font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">CTM SpA<span style="color:#58d7b2">.</span></span><div>OSSERVATORIO SERVIZIO<small>Cagliari · prototipo sui feed nuovi dell'AVM</small></div></div>
+  <h1>Il servizio in tempo reale, letto dai feed nuovi</h1>
+  <p>Stesse viste dell'osservatorio, ricostruite sui feed <b>_v2</b> pubblicati dall'AVM, con il nostro metodo dei percorsi misurati e il confronto con le previsioni AVM. Sola lettura dei feed pubblici CTM; aggiornamento ogni 30 secondi.</p>
+  <span class="stato" id="stato">Lettura in corso…</span>
+</header>
+<nav aria-label="Viste">
+  <a href="#v-feed">Feed nuovi</a><a href="#v-ora">Servizio ora</a><a href="#v-giornata">Avanzamento</a><a href="#v-flotta">Flotta e trazione</a>
+  <a href="#v-linee">Linea per linea</a><a href="#v-intervalli">Intervalli e attesa</a><a href="#v-fermata">Prossimo bus</a><a href="#v-mappa">Mappa</a><a href="#v-avvisi">Avvisi</a>
+</nav>
+<main>
+
+<section id="v-feed" aria-labelledby="h-feed">
+  <h2 id="h-feed">Che cosa è cambiato nei feed</h2>
+  <p class="sub" id="feedSub"></p>
+  <div class="griglia" id="feedBox"></div>
+  <div class="scroll" style="margin-top:14px"><table><thead><tr><th>Feed</th><th>Entità</th><th>Byte</th><th>Età dell'intestazione</th><th>Codice corsa</th><th>Corse riconosciute nello statico</th><th>Direzione coerente con lo statico</th><th>Età mediana delle posizioni</th></tr></thead><tbody id="feedTab"></tbody></table></div>
+  <details style="margin-top:10px"><summary class="nota" style="cursor:pointer">Campi presenti in ogni feed</summary><div id="feedCampi" class="nota"></div></details>
+</section>
+
+<section id="v-ora" aria-labelledby="h-ora">
+  <h2 id="h-ora">Mezzi previsti e osservati ora</h2>
+  <p class="sub" id="oraSub"></p>
+  <div class="kpis" id="oraKpi"></div>
+  <p class="nota"><b>Corse previste</b>: programmate nello statico GTFS fra partenza e arrivo a quest'ora. <b>Corse osservate</b>: previste il cui codice è dichiarato dal feed delle posizioni nuovo, ricondotto allo statico con le ultime 7 cifre. <b>Effettive (nostro metodo)</b>: osservate con il mezzo entro 40 m dal percorso misurato, più le ricostruite. <b>Puntualità</b>: in orario da 1 minuto di anticipo a 5 di ritardo, misurata sul percorso. <b>Previsione AVM</b>: ritardo dichiarato dai trip-updates nuovi per la prossima fermata del mezzo.</p>
+</section>
+
+<section id="v-giornata" aria-labelledby="h-giornata">
+  <h2 id="h-giornata">Avanzamento della giornata</h2>
+  <p class="sub" id="giornSub"></p>
+  <div class="kpis" id="giornKpi"></div>
+  <div id="giornGraf"></div>
+  <p class="nota">Progressivi dall'avvio del servizio di lettura: prima di quell'ora non ci sono osservazioni, e il confronto con il programma parte da lì. La linea grigia sono le corse programmate in esercizio in ogni istante; quella verde i mezzi su una corsa (osservata o ricostruita).</p>
+</section>
+
+<section id="v-flotta" aria-labelledby="h-flotta">
+  <h2 id="h-flotta">La flotta osservata · trazione</h2>
+  <p class="sub">Trazione ricavata dalla matricola: E = elettrico, 9 = idrogeno, 7 = filobus, le altre diesel.</p>
+  <div class="kpis" id="flottaKpi"></div>
+  <div class="scroll"><table><thead><tr><th>Trazione</th><th>In linea ora</th><th>Mezzi diversi oggi</th><th>Picco contemporaneo</th><th>Ora del picco</th></tr></thead><tbody id="flottaTab"></tbody></table></div>
+</section>
+
+<section id="v-linee" aria-labelledby="h-linee">
+  <h2 id="h-linee">Linea per linea</h2>
+  <p class="sub">Tocca una riga per i mezzi della linea: corsa, prossima fermata, avanzamento, scarto misurato e previsione AVM.</p>
+  <div class="scroll" style="max-height:560px;overflow:auto"><table><thead><tr><th>Linea</th><th>Mezzi previsti</th><th>Mezzi osservati</th><th>Corse osservate</th><th>Corse effettive</th><th>In anticipo</th><th>In orario</th><th>In ritardo</th><th>Scarto mediano</th><th>Previsione AVM mediana</th></tr></thead><tbody id="lineeTab"></tbody></table></div>
+</section>
+
+<section id="v-intervalli" aria-labelledby="h-int">
+  <h2 id="h-int">Quanto passa tra un bus e l'altro · ultima ora</h2>
+  <p class="sub" id="intSub"></p>
+  <div class="scroll" style="max-height:560px;overflow:auto"><table><thead><tr><th>Linea</th><th>Senso</th><th>Fermate con passaggi</th><th>Passaggi osservati</th><th>Passaggi programmati</th><th>Intervallo mediano osservato</th><th>Intervallo mediano programmato</th><th>Attesa media osservata</th><th>Attesa media programmata</th><th>Irregolarità osservata</th></tr></thead><tbody id="intTab"></tbody></table></div>
+  <p class="nota"><b>Passaggio</b>: istante in cui un mezzo su una corsa supera una fermata, ricavato dal cambio della prossima fermata fra due letture (precisione di circa 30 secondi). <b>Intervallo</b>: tempo fra due passaggi consecutivi della stessa linea e senso alla stessa fermata. <b>Attesa media</b>: attesa di chi arriva a caso alla fermata, somma dei quadrati degli intervalli diviso il doppio della loro somma; cresce quando i bus arrivano in gruppo. <b>Irregolarità</b>: deviazione standard degli intervalli diviso la media; 0 è perfettamente regolare. Le fermate senza mezzi misurati sul percorso non entrano nel conto.</p>
+</section>
+
+<section id="v-fermata" aria-labelledby="h-ferm">
+  <h2 id="h-ferm">Quando arriva il prossimo bus?</h2>
+  <p class="sub">Scrivi il nome della fermata o il codice. Orario programmato, previsione AVM, mezzo assegnato e scarto misurato da noi.</p>
+  <div class="cerca"><input id="fermIn" list="fermList" placeholder="Es. Piazza Matteotti, Is Mirrionis, 0134…" autocomplete="off"><datalist id="fermList"></datalist><button class="btn" id="fermBtn">Cerca</button></div>
+  <div id="fermOut"></div>
+</section>
+
+<section id="v-mappa" aria-labelledby="h-mappa">
+  <h2 id="h-mappa">Mappa della rete osservata</h2>
+  <div class="cerca" style="margin:8px 0 0"><button class="btn" data-col="stato" aria-pressed="true">Colore per stato</button><button class="btn" data-col="trazione" aria-pressed="false">Colore per trazione</button><button class="btn" data-col="scarto" aria-pressed="false">Colore per puntualità</button></div>
+  <div class="legenda" id="legenda"></div>
+  <div id="mappa" role="img" aria-label="Mappa dei mezzi in linea"></div>
+</section>
+
+<section id="v-avvisi" aria-labelledby="h-avvisi">
+  <h2 id="h-avvisi">Avvisi di servizio</h2>
+  <p class="sub">Dal feed service-alerts, comparso con la struttura nuova.</p>
+  <div id="avvisi"></div>
+</section>
+
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = v => v == null ? '—' : String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const pc = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
+const SOGLIA = {anticipo_s: 60, ritardo_s: 300};
+const classe = sc => sc < -SOGLIA.anticipo_s ? 'anticipo' : sc > SOGLIA.ritardo_s ? 'ritardo' : 'orario';
+const COLC = {anticipo: '#2f7de1', orario: '#087c78', ritardo: '#c0392b'};
+const misurabile = m => m.scarto_s != null && m.fase === 'in_corsa' && ((m.stato === 'visto' && m.sul_percorso) || m.stato === 'ricostruito');
+const mediana = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
+const minuti = sc => sc == null ? '—' : (sc > 0 ? '+' : sc < 0 ? '−' : '') + (Math.abs(sc) / 60).toFixed(1).replace('.', ',') + ' min';
+const durata = s => s == null ? '—' : s < 90 ? Math.round(s) + ' s' : (s / 60).toFixed(1).replace('.', ',') + ' min';
+const hm = s => { if (s == null) return '—'; s = Math.round(s / 60); return String(Math.floor(s / 60) % 24).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const TR = {elettrico: '#087c78', diesel: '#8a6d3b', filobus: '#7b4fc8', idrogeno: '#2f7de1'};
+const trazione = m => /^E/i.test(m) ? 'elettrico' : /^9/.test(m) ? 'idrogeno' : /^7/.test(m) ? 'filobus' : 'diesel';
+let prog = null, oss = null, qual = null, aperte = new Set(), colore = 'stato';
+const get = async u => { const r = await fetch(u, {cache: 'no-store'}); if (!r.ok) throw Error((await r.json().catch(() => ({}))).errore || 'servizio in preparazione'); return r.json(); };
+
+async function ciclo() {
+  try {
+    if (!prog || (oss && prog.giornata !== oss.giornata)) { prog = await get('/api/programma'); fermateLista(); }
+    [oss, qual] = await Promise.all([get('/api/v2/osservato'), get('/api/v2/qualita')]);
+    if (oss.giornata !== prog.giornata) { prog = null; return ciclo(); }
+    $('stato').textContent = `Lettura delle ${hm(oss.ultima_lettura_s)} · giornata ${prog.giornata} · ${fmt(oss.letture)} letture dalle ${hm(oss.avvio_s)}`;
+    feed(); ora(); giornata(); flotta(); linee(); mappa();
+    get('/api/v2/intervalli').then(intervalli).catch(() => {});
+    get('/api/v2/avvisi').then(avvisi).catch(() => {});
+  } catch (e) { $('stato').textContent = (e.message || e) + ' · riprovo fra 30 secondi'; }
+}
+
+// ---------- feed
+function feed() {
+  const F = qual.feed, nomi = ['vehicle-positions_v2', 'trip-updates_v2', 'service-alerts', 'vehicle-positions', 'trip-updates'];
+  const c = F.confronto_posizioni, v2 = F['vehicle-positions_v2'] || {}, t2 = F['trip-updates_v2'] || {};
+  $('feedSub').textContent = `Verifica del ${(v2.letto || '').slice(11, 16)}: lo statico (estrazione_gtfs.zip) non è cambiato; accanto ai feed di sempre l'AVM pubblica due feed «_v2» e un feed di avvisi.`;
+  const cod = Object.entries(v2.codici_6_cifre || {}).map(([k, n]) => `<span class="chip">${k} · ${n}</span>`).join('');
+  $('feedBox').innerHTML = `
+  <div class="box"><h3>Codice corsa nuovo</h3><p class="nota" style="margin:0">Nei feed _v2 il codice corsa ha <b>17 cifre</b> invece di 11: <code>0007</code> + un codice di 6 cifre + le <b>ultime 7 cifre</b> del codice dello statico. Lo statico non ha i codici nuovi: li riconduciamo con le ultime 7 cifre, che nella giornata sono uniche. Le cifre che si perdono sono il numero del servizio del giorno e la cifra del senso di marcia.</p></div>
+  <div class="box"><h3>Stesse posizioni, stessa corsa</h3><p class="nota" style="margin:0">${c ? `Ultimo confronto: ${c.in_comune} mezzi in comune su ${c.mezzi_nuovo}; posizione e ora identiche per <b>${c.stessa_posizione_e_ora}</b>, stessa corsa per <b>${c.stessa_corsa}</b>. Per ora il feed nuovo è lo stesso contenuto con un altro codice corsa.` : 'Confronto in preparazione.'}</p></div>
+  <div class="box"><h3>Codice di 6 cifre: da chiarire con SWARCO</h3><p class="nota" style="margin:0 0 6px">Valori presenti adesso nel feed delle posizioni (mezzi per valore). Non è la linea né il turno: lo stesso valore copre linee diverse.</p>${cod || '—'}</div>
+  <div class="box"><h3>Ancora da migliorare</h3><p class="nota" style="margin:0">Nelle posizioni il senso di marcia vale sempre 0 (${v2.direzioni ? Object.entries(v2.direzioni).map(([k, n]) => `${k}: ${n}`).join(', ') : '—'}); nei trip-updates è corretto. Mancano ancora linea, fermata, stato alla fermata, velocità e direzione. Avvisi di servizio: ${F['service-alerts'] ? F['service-alerts'].entita + ' in corso' : '—'}.</p></div>`;
+  $('feedTab').innerHTML = nomi.filter(n => F[n]).map(n => { const q = F[n], tot = q.entita;
+    const lun = q.lunghezza_codice_corsa ? Object.keys(q.lunghezza_codice_corsa).map(k => k + ' cifre').join(', ') : '—';
+    const dir = q.direzione_coerente != null ? pc(q.direzione_coerente, q.corse_riconosciute) : '—';
+    return `<tr><td>${esc(n)}${n.includes('_v2') || n === 'service-alerts' ? ' <span class="chip">nuovo</span>' : ''}</td><td>${fmt(tot)}</td><td>${fmt(q.byte)}</td><td>${durata(q.ritardo_intestazione_s)}</td><td>${lun}</td>` +
+      `<td>${q.corse_riconosciute != null ? pc(q.corse_riconosciute, tot) : '—'}</td><td class="${q.direzione_coerente != null && q.direzione_coerente < q.corse_riconosciute ? 'ko' : ''}">${dir}</td><td>${durata(q.eta_posizioni_mediana_s)}</td></tr>`; }).join('');
+  $('feedCampi').innerHTML = nomi.filter(n => F[n] && F[n].campi).map(n => `<p><b>${esc(n)}</b>: ${Object.keys(F[n].campi).map(k => k.replace('entity.', '')).join(' · ')}</p>`).join('');
+}
+
+// ---------- servizio ora (stessa logica della dashboard)
+let calcolo = null;
+function calcola() {
+  const t = oss.ultima_lettura_s, linea = new Map(), riga = l => { if (!linea.has(l)) linea.set(l, {prev: 0, mezzi: 0, oss: new Set(), eff: new Set(), sc: [], avm: [], lista: []}); return linea.get(l); };
+  const lineaVar = new Map(prog.varianti.map(v => [v[0], v[1]])); let prev = 0; const inCorso = new Set();
+  prog.corse.forEach(([pid, s, e], i) => { if (s <= t && e > t) { prev++; inCorso.add(i); riga(lineaVar.get(pid)).prev++; } });
+  const osservate = new Set(), effettive = new Set(), altre = new Set(), tutti = [], coppie = []; let ricostruite = 0, fuori = 0;
+  for (const m of oss.mezzi) {
+    if (m.linea) { riga(m.linea).mezzi++; riga(m.linea).lista.push(m); }
+    if (misurabile(m)) { tutti.push(m.scarto_s); if (m.linea) riga(m.linea).sc.push(m.scarto_s); if (m.ritardo_avm_s != null) { coppie.push([m.scarto_s, m.ritardo_avm_s]); if (m.linea) riga(m.linea).avm.push(m.ritardo_avm_s); } }
+    if (m.corsa != null && !inCorso.has(m.corsa)) { if (m.stato === 'visto' || m.stato === 'ricostruito') altre.add(m.corsa); continue; }
+    if (m.stato === 'visto') { osservate.add(m.corsa); riga(m.linea).oss.add(m.corsa); if (m.sul_percorso) { effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); } else fuori++; }
+    if (m.stato === 'ricostruito') { ricostruite++; effettive.add(m.corsa); riga(m.linea).eff.add(m.corsa); }
+  }
+  calcolo = {t, linea, prev, osservate, effettive, altre, tutti, coppie, ricostruite, fuori};
+}
+function ora() {
+  calcola(); const c = calcolo, k = (a, b, d) => `<div class="kpi"><label>${a}</label><strong>${b}</strong><small>${d}</small></div>`;
+  const n = (arr, f) => arr.filter(f).length;
+  $('oraSub').textContent = `Posizioni del feed nuovo alle ${hm(c.t)} · ${fmt(oss.mezzi_ora)} matricole con posizione degli ultimi 2 minuti`;
+  $('oraKpi').innerHTML = [
+    k('Corse previste', fmt(c.prev), 'in esercizio adesso secondo lo statico'),
+    k('Mezzi osservati', fmt(oss.mezzi.length), `${fmt(n(oss.mezzi, m => m.stato === 'non_abbinato' || m.stato === 'senza_linea'))} senza corsa · ${fmt(c.altre.size)} su corse fuori orario`),
+    k('Corse osservate', fmt(c.osservate.size) + ` <small>${pc(c.osservate.size, c.prev)}</small>`, 'codice corsa del feed nuovo ricondotto allo statico'),
+    k('Corse effettive · nostro metodo', fmt(c.effettive.size) + ` <small>${pc(c.effettive.size, c.prev)}</small>`, `${fmt(c.effettive.size - c.ricostruite)} confermate sul percorso + ${fmt(c.ricostruite)} ricostruite · ${fmt(c.fuori)} fuori percorso`),
+    k('Puntualità adesso', fmt(n(c.tutti, x => classe(x) === 'orario')) + ` <small>su ${fmt(c.tutti.length)}</small>`, `${fmt(n(c.tutti, x => classe(x) === 'anticipo'))} in anticipo · ${fmt(n(c.tutti, x => classe(x) === 'ritardo'))} in ritardo · mediana ${minuti(mediana(c.tutti))}`),
+    k('Confronto con la previsione AVM', c.coppie.length ? pc(n(c.coppie, p => classe(p[0]) === classe(p[1])), c.coppie.length) : '—', c.coppie.length ? `stessa classe su ${fmt(c.coppie.length)} mezzi · differenza mediana nostro − AVM ${minuti(mediana(c.coppie.map(p => p[0] - p[1])))}` : 'nessun mezzo con previsione')
+  ].join('');
+}
+
+// ---------- avanzamento della giornata
+function giornata() {
+  const t = oss.ultima_lettura_s, a = oss.avvio_s;
+  const partite = prog.corse.filter(c => c[1] <= t).length, partiteDa = prog.corse.filter(c => c[1] >= a && c[1] <= t).length;
+  const conc = prog.corse.filter(c => c[2] <= t && c[1] >= a).length;
+  const vist = new Set(oss.corse.map(c => c[0])), ric = new Set(oss.ricostruite.map(c => c[0]));
+  const concluseOss = prog.corse.reduce((n, c, i) => n + (c[2] <= t && c[1] >= a && (vist.has(i) || ric.has(i)) ? 1 : 0), 0);
+  const k = (x, y, z) => `<div class="kpi"><label>${x}</label><strong>${y}</strong><small>${z}</small></div>`;
+  $('giornSub').textContent = `Dalle ${hm(a)} alle ${hm(t)} · giornata di servizio dalle 03:00`;
+  $('giornKpi').innerHTML = [
+    k('Corse partite nella giornata', fmt(partite), `secondo il programma alle ${hm(t)} · ${fmt(prog.corse.length)} in tutto`),
+    k('Partite dall\'avvio della lettura', fmt(partiteDa), `programmate fra le ${hm(a)} e le ${hm(t)}`),
+    k('Concluse con riscontro', fmt(concluseOss) + ` <small>su ${fmt(conc)}</small>`, `${pc(concluseOss, conc)} delle corse partite e già arrivate dall'avvio: osservate o ricostruite almeno una volta`),
+    k('Corse osservate finora', fmt(vist.size), `${fmt(ric.size)} ricostruite con il nostro metodo`)
+  ].join('');
+  const S = oss.serie; if (S.length < 2) { $('giornGraf').innerHTML = '<p class="nota">Il grafico compare dopo qualche lettura.</p>'; return; }
+  const W = 1000, H = 220, x0 = S[0][0], x1 = Math.max(S[S.length - 1][0], x0 + 600);
+  const passo = Math.max(1, Math.floor(S.length / 300)), punti = S.filter((_, i) => i % passo === 0);
+  const prev = punti.map(p => prog.corse.reduce((n, c) => n + (c[1] <= p[0] && c[2] > p[0] ? 1 : 0), 0));
+  const ymax = Math.max(10, ...prev, ...punti.map(p => p[1])) * 1.1;
+  const X = s => 40 + (s - x0) / (x1 - x0) * (W - 50), Y = v => H - 22 - v / ymax * (H - 34);
+  const linea = (arr, col) => `<polyline fill="none" stroke="${col}" stroke-width="2" points="${arr.map(([s, v]) => X(s).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ')}"/>`;
+  let tick = ''; for (let s = Math.ceil(x0 / 3600) * 3600; s <= x1; s += 3600) tick += `<text x="${X(s)}" y="${H - 6}" text-anchor="middle">${hm(s)}</text><line x1="${X(s)}" x2="${X(s)}" y1="10" y2="${H - 22}" stroke="currentColor" stroke-opacity=".08"/>`;
+  for (let v = 0; v <= ymax; v += 50) tick += `<text x="34" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  $('giornGraf').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Corse programmate e mezzi su una corsa nel corso della giornata">${tick}${linea(punti.map((p, i) => [p[0], prev[i]]), '#8a939d')}${linea(punti.map(p => [p[0], p[2]]), '#087c78')}</svg>
+    <div class="legenda"><span style="--c:#8a939d">corse programmate in esercizio</span><span style="--c:#087c78">mezzi su una corsa</span></div>`;
+}
+
+// ---------- flotta
+function flotta() {
+  const S = oss.serie, u = S[S.length - 1] || [], tr = ['elettrico', 'diesel', 'filobus', 'idrogeno'], col = {elettrico: 3, diesel: 4, filobus: 5, idrogeno: 6};
+  const oggi = {}; for (const f of oss.flotta) oggi[f[1]] = (oggi[f[1]] || 0) + 1;
+  const picco = k => S.reduce((b, s) => s[k] > b[0] ? [s[k], s[0]] : b, [0, null]);
+  const pt = S.reduce((b, s) => s[1] > b[0] ? [s[1], s[0]] : b, [0, null]);
+  $('flottaKpi').innerHTML = [['Mezzi in linea ora', fmt(u[1]), `${fmt(u[2])} su una corsa`], ['Mezzi diversi oggi', fmt(oss.flotta.length), `dalle ${hm(oss.avvio_s)}`], ['Picco contemporaneo', fmt(pt[0]), `alle ${hm(pt[1])}`],
+    ['Quota elettrica ora', u[1] ? pc(u[3], u[1]) : '—', `${fmt(u[3])} elettrici su ${fmt(u[1])}`]].map(([a, b, c]) => `<div class="kpi"><label>${a}</label><strong>${b}</strong><small>${c}</small></div>`).join('');
+  $('flottaTab').innerHTML = tr.map(t => { const p = picco(col[t]); return `<tr><td><span style="color:${TR[t]}">●</span> ${t}</td><td>${fmt(u[col[t]])}</td><td>${fmt(oggi[t] || 0)}</td><td>${fmt(p[0])}</td><td>${hm(p[1])}</td></tr>`; }).join('');
+}
+
+// ---------- linea per linea
+function linee() {
+  const c = calcolo, nomeF = id => (prog.fermate[id] || [0, 0, id])[2], ferm = new Map(prog.varianti.map(v => [v[0], v[4]]));
+  const fonte = m => m.stato === 'visto' ? (m.sul_percorso ? 'osservata' : 'osservata, fuori percorso') : m.stato === 'ricostruito' ? 'ricostruita' : 'nessuna corsa';
+  const det = r => `<tr class="det"><td colspan="10"><table><thead><tr><th class="sx">Mezzo</th><th class="sx">Trazione</th><th class="sx">Corsa</th><th class="sx">Fonte</th><th class="sx">Prossima fermata</th><th>Avanzamento</th><th>Scarto</th><th>Previsione AVM</th></tr></thead><tbody>` +
+    [...r.lista].sort((a, b) => (b.scarto_s ?? -1e9) - (a.scarto_s ?? -1e9)).map(m => { const co = m.corsa != null ? prog.corse[m.corsa] : null, f = co ? ferm.get(co[0]) : null, cl = misurabile(m) ? classe(m.scarto_s) : null;
+      return `<tr><td class="sx">${esc(m.id)}</td><td class="sx">${trazione(String(m.id))}</td><td class="sx">${co ? hm(co[1]) + ' → ' + esc(nomeF(f[f.length - 1])) : '—'}</td><td class="sx">${fonte(m)}${m.fase === 'in_attesa' ? ' · in attesa' : ''}</td><td class="sx">${esc(m.nome_prossima || '—')}</td>` +
+        `<td>${m.progressiva_m != null ? Math.round(100 * m.progressiva_m / m.lunghezza_m) + '%' : '—'}</td><td style="font-weight:700;color:${cl ? COLC[cl] : 'var(--muted)'}">${misurabile(m) ? minuti(m.scarto_s) : '—'}</td><td style="color:${m.ritardo_avm_s != null ? COLC[classe(m.ritardo_avm_s)] : 'var(--muted)'}">${minuti(m.ritardo_avm_s)}</td></tr>`; }).join('') + '</tbody></table></td></tr>';
+  $('lineeTab').innerHTML = [...c.linea.entries()].filter(([l]) => l).sort((a, b) => a[0].localeCompare(b[0], 'it', {numeric: true})).map(([l, r]) => { const n = k => r.sc.filter(x => classe(x) === k).length;
+    return `<tr class="cl ${aperte.has(l) ? 'aperta' : ''}" data-l="${esc(l)}"><td><b>${aperte.has(l) ? '▾' : '▸'} ${esc(l)}</b></td><td>${r.prev}</td><td>${r.mezzi}</td><td>${r.oss.size}</td><td><b>${r.eff.size}</b></td><td style="color:${COLC.anticipo}">${n('anticipo') || ''}</td><td style="color:${COLC.orario}">${n('orario') || ''}</td><td style="color:${COLC.ritardo};font-weight:700">${n('ritardo') || ''}</td><td>${minuti(mediana(r.sc))}</td><td>${minuti(mediana(r.avm))}</td></tr>` + (aperte.has(l) ? det(r) : ''); }).join('');
+}
+$('lineeTab').addEventListener('click', e => { const r = e.target.closest('tr[data-l]'); if (!r) return; const l = r.dataset.l; aperte.has(l) ? aperte.delete(l) : aperte.add(l); linee(); });
+
+// ---------- intervalli
+function intervalli(d) {
+  $('intSub').textContent = `Passaggi alle fermate fra le ${hm(d.da_s)} e le ${hm(d.ora_s)}: l'ultima ora, oppure dall'avvio della lettura se è più recente. Servono almeno due passaggi alla stessa fermata per un intervallo.`;
+  const R = d.righe.filter(r => r.passaggi_osservati > 0).sort((a, b) => a.linea.localeCompare(b.linea, 'it', {numeric: true}) || a.dir.localeCompare(b.dir));
+  $('intTab').innerHTML = R.map(r => { const peggio = r.attesa_media_oss_s != null && r.attesa_media_prog_s != null && r.attesa_media_oss_s > 1.3 * r.attesa_media_prog_s;
+    return `<tr><td><b>${esc(r.linea)}</b></td><td>${r.dir === '1' ? 'ritorno' : 'andata'}</td><td>${r.fermate}</td><td>${r.passaggi_osservati}</td><td>${r.passaggi_programmati}</td><td>${durata(r.intervallo_mediano_oss_s)}</td><td>${durata(r.intervallo_mediano_prog_s)}</td>` +
+      `<td class="${peggio ? 'ko' : ''}">${durata(r.attesa_media_oss_s)}</td><td>${durata(r.attesa_media_prog_s)}</td><td class="${r.irregolarita_oss > 0.5 ? 'at' : ''}">${r.irregolarita_oss == null ? '—' : String(r.irregolarita_oss).replace('.', ',')}</td></tr>`; }).join('') || '<tr><td colspan="10" class="sx nota">Passaggi in raccolta: servono alcuni minuti di letture.</td></tr>';
+}
+
+// ---------- prossimo bus
+function fermateLista() {
+  $('fermList').innerHTML = Object.entries(prog.fermate).sort((a, b) => a[1][2].localeCompare(b[1][2], 'it')).map(([id, f]) => `<option value="${esc(f[2])} · ${esc(f[3] || id)}">`).join('');
+}
+async function cercaFermata() {
+  const v = $('fermIn').value.trim().toLowerCase(); if (!v) return;
+  const cand = Object.entries(prog.fermate).filter(([id, f]) => `${f[2]} · ${f[3] || id}`.toLowerCase() === v || id.toLowerCase() === v || (f[3] || '') === v);
+  const lista = cand.length ? cand : Object.entries(prog.fermate).filter(([id, f]) => f[2].toLowerCase().includes(v) || (f[3] || '').includes(v)).slice(0, 4);
+  if (!lista.length) { $('fermOut').innerHTML = '<p class="nota">Nessuna fermata trovata.</p>'; return; }
+  const ris = await Promise.all(lista.map(([id]) => get('/api/v2/fermata?id=' + encodeURIComponent(id))));
+  $('fermOut').innerHTML = ris.map(d => `<h3 style="font-size:15px;margin:12px 0 6px">${esc(d.nome)} <span class="chip">${esc(d.fermata)}</span></h3><div class="scroll"><table><thead><tr><th>Linea</th><th class="sx">Verso</th><th>Programmato</th><th>Previsione AVM</th><th>Ritardo AVM</th><th>Mezzo</th><th>Scarto misurato</th><th class="sx">Stato</th></tr></thead><tbody>` +
+    (d.corse.map(c => `<tr><td><b>${esc(c.linea)}</b></td><td class="sx">${esc(c.verso)}</td><td>${hm(c.programmata_s)}</td><td>${hm(c.prevista_s)}</td><td style="color:${c.ritardo_avm_s != null ? COLC[classe(c.ritardo_avm_s)] : 'var(--muted)'}">${minuti(c.ritardo_avm_s)}</td><td>${esc(c.mezzo || '—')}</td><td>${minuti(c.scarto_s)}</td>` +
+      `<td class="sx">${c.passato_s != null ? 'passato alle ' + hm(c.passato_s) : c.mezzo ? 'in arrivo, mezzo in linea' : (c.prevista_s ?? c.programmata_s) < d.ora_s ? '<span class="at">nessun mezzo osservato</span>' : 'da programma'}</td></tr>`).join('') || '<tr><td colspan="8" class="sx nota">Nessuna corsa fra 15 minuti fa e la prossima ora.</td></tr>') + '</tbody></table></div>').join('');
+}
+$('fermBtn').addEventListener('click', cercaFermata); $('fermIn').addEventListener('keydown', e => { if (e.key === 'Enter') cercaFermata(); });
+
+// ---------- mappa
+const map = L.map('mappa', {preferCanvas: true, attributionControl: false}).setView([39.235, 9.12], 12);
+L.control.scale({imperial: false}).addTo(map);
+const rend = L.canvas({padding: 0.3, tolerance: 6}), rete = L.layerGroup().addTo(map), strato = L.layerGroup().addTo(map);
+function decodifica(s) { const pts = []; let i = 0, la = 0, lo = 0; while (i < s.length) { for (let k = 0; k < 2; k++) { let r = 0, sh = 0, b; do { b = s.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k === 0) la += d; else lo += d; } pts.push([la / 1e5, lo / 1e5]); } return pts; }
+fetch('/mappa.json').then(r => r.json()).then(D => { for (const g of D.geom) L.polyline(decodifica(g), {renderer: rend, color: '#8a939d', weight: 1.5, opacity: .35, interactive: false}).addTo(rete); }).catch(() => {});
+const COLS = {visto: '#087c78', ricostruito: '#e8a317', non_abbinato: '#8a939d', senza_linea: '#8a939d', fuori: '#c0392b'};
+function mappa() {
+  strato.clearLayers();
+  for (const m of oss.mezzi) {
+    const st = m.stato === 'visto' && !m.sul_percorso ? 'fuori' : m.stato;
+    const c = colore === 'trazione' ? TR[trazione(String(m.id))] : colore === 'scarto' ? (misurabile(m) ? COLC[classe(m.scarto_s)] : '#8a939d') : COLS[st];
+    L.circleMarker([m.lat, m.lon], {renderer: rend, radius: 6, weight: 1.5, color: '#fff', fillColor: c, fillOpacity: 1})
+      .bindTooltip(`Mezzo ${esc(m.id)} · ${trazione(String(m.id))}${m.linea ? ' · linea ' + esc(m.linea) : ''}${m.nome_prossima ? '<br>verso ' + esc(m.nome_prossima) : ''}${misurabile(m) ? '<br>scarto ' + minuti(m.scarto_s) : ''}${m.ritardo_avm_s != null ? ' · AVM ' + minuti(m.ritardo_avm_s) : ''}`).addTo(strato);
+  }
+  const leg = colore === 'trazione' ? Object.entries(TR) : colore === 'scarto' ? [['in anticipo', COLC.anticipo], ['in orario', COLC.orario], ['in ritardo', COLC.ritardo], ['non misurato', '#8a939d']] :
+    [['corsa osservata sul percorso', COLS.visto], ['osservata fuori percorso', COLS.fuori], ['ricostruita', COLS.ricostruito], ['senza corsa', COLS.non_abbinato]];
+  $('legenda').innerHTML = leg.map(([a, c]) => `<span style="--c:${c}">${a}</span>`).join('');
+}
+document.querySelectorAll('[data-col]').forEach(b => b.addEventListener('click', () => { colore = b.dataset.col; document.querySelectorAll('[data-col]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (oss) mappa(); }));
+
+// ---------- avvisi
+function avvisi(d) {
+  $('avvisi').innerHTML = d.avvisi.length ? d.avvisi.map(a => `<div class="box" style="margin-bottom:10px"><h3>${esc(a.titolo || 'Avviso ' + a.id)}</h3><p class="nota" style="margin:0">${esc(a.descrizione)}</p>${a.riguarda.length ? `<p class="nota">Riguarda: ${a.riguarda.map(r => esc([r.linea && 'linea ' + r.linea, r.fermata && 'fermata ' + r.fermata, r.corsa && 'corsa ' + r.corsa].filter(Boolean).join(' '))).join(' · ')}</p>` : ''}</div>`).join('')
+    : '<p class="nota">Il feed degli avvisi risponde ma è vuoto: nessun avviso pubblicato in questo momento.</p>';
+}
+
+ciclo(); setInterval(ciclo, 30000);
+</script>
+</body>
+</html>
