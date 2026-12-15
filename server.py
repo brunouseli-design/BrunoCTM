@@ -499,6 +499,36 @@ def prossimi(prog, oss, fermata, dopo=3600):
     return sorted(out, key=lambda r: r['prevista_s'] or r['programmata_s'])
 
 
+def headways_r44(prog, oss):
+    """Intervalli fra passaggi nell'ultima ora nello schema della Release 44 (headways/latest.json)."""
+    mz = mezzanotte(date.fromisoformat(prog['giornata'])); ora = time.time()
+    fine = mz + (oss['ultima_lettura_s'] or 0); inizio = fine - 3600; prima = mz + (oss['prima_lettura_s'] or 0)
+    serie = sorted(mz + x[0] for x in oss['serie'] if mz + x[0] >= inizio - 90)
+    lacune = [] if serie else [(inizio, fine)]
+    if serie and serie[0] > inizio + 75: lacune.append((inizio, serie[0]))
+    lacune += [(a + 30, b) for a, b in zip(serie, serie[1:]) if b - a > 75]
+    cat, ev = defaultdict(dict), defaultdict(lambda: defaultdict(list))
+    for v in prog['varianti']:
+        for f in v[4]:
+            if f in prog['fermate']: cat[v[1]][f] = {'id': f, 'name': prog['fermate'][f][2]}
+    for ts, f, ln, d, mid, i, tp in oss['_pass']:
+        t = mz + ts
+        if not ln or not (inizio <= t <= fine): continue
+        ferm = prog['_ferm'][prog['corse'][i][0]]; dest = (prog['fermate'].get(ferm[-1]) or [0, 0, ferm[-1]])[2]
+        ev[ln + '|' + f][(d, dest)].append(t)
+    def riassumi(tt):
+        tt = sorted(set(tt)); iv = []; esc = 0
+        for a, b in zip(tt, tt[1:]):
+            if any(a < y and b > x for x, y in lacune): esc += 1
+            else: iv.append(b - a)
+        return {'passages': len(tt), 'intervals': len(iv), 'excludedIntervals': esc, 'meanSeconds': round(sum(iv) / len(iv), 1) if iv else None, 'first': tt[0], 'last': tt[-1]}
+    res = {k: [dict(direction=d, destination=dest, **riassumi(tt)) for (d, dest), tt in g.items()][:40] for k, g in ev.items()}
+    cop = max(0, round(3600 - sum(min(b, fine) - max(a, inizio) for a, b in lacune if b > a)))
+    return {'schemaVersion': 1, 'generatedAt': ora, 'asOf': fine, 'windowStart': inizio, 'windowEnd': fine, 'lastPositionAt': fine,
+            'coverageSeconds': min(3600, cop), 'coverageGaps': lacune, 'catalog': {r: sorted(v.values(), key=lambda s: (s['name'], s['id'])) for r, v in cat.items()},
+            'results': res, 'quality': {}, 'method': "Passaggi ricavati dal metodo dei percorsi misurati (feed _v2): un passaggio quando la prossima fermata del mezzo, collocato sul percorso misurato della sua corsa, supera la fermata fra due letture a 30 secondi. Una osservazione per corsa e fermata; sensi e destinazioni separati; intervalli attraverso lacune di lettura esclusi. Non e' conferma di sosta o apertura porte."}
+
+
 def leggi_avvisi():
     raw = scarica(SA, 5 * 1024 * 1024); m = pb.FeedMessage(); m.ParseFromString(raw)
     testo = lambda ts: next((x.text for x in ts.translation), '') if ts else ''
@@ -588,6 +618,7 @@ class Gestore(SimpleHTTPRequestHandler):
                 if p == '/api/v2/fermata':
                     f = (q.get('id') or [''])[0]
                     return self.json({'fermata': f, 'nome': (prog['fermate'].get(f) or [0, 0, f])[2], 'ora_s': o['ultima_lettura_s'], 'corse': prossimi(prog, o, f)})
+                if p == '/api/v2/headways-r44': return self.json(headways_r44(prog, o))
                 if p == '/api/v2/avvisi': return self.json({'avvisi': STATO['avvisi']})
                 if p == '/api/v2/passaggi': return self.json({'campi': ['ora_s', 'fermata', 'linea', 'dir', 'mezzo', 'corsa', 'programmata_s'], 'passaggi': o['_pass'][-6000:]})
             return self.json({'errore': 'indirizzo sconosciuto'}, 404)
