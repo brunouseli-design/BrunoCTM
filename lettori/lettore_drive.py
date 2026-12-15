@@ -21,6 +21,8 @@ TZ = ZoneInfo('Europe/Rome')
 LOG = logging.getLogger('lettore_drive')
 CHIAVE = os.environ.get('DRIVE_CHIAVE', '/etc/secrets/drive.json')
 RADICE_ID = os.environ.get('DRIVE_CARTELLA', '1M9my-GTUEhhGiLiTjM79_0tkyvcilfGA')
+DR_ID = os.environ.get('DRIVE_DR', '1AVsRYHDOsRqBx6wG-9oxoljexGHcFLe6')            # BRUNO — DISASTER RECOVERY / 01 – Archivi GTFS originali
+RISULTATI_ID = os.environ.get('DRIVE_RISULTATI', '1GeYwAO5lhp0Ii1jW7Wf6mn1mvKVHfoyv')  # Osservatorio R44 – risultati calcolati (Editor)
 LAVORO = Path(os.environ.get('ARCHIVIO_LOCALE', '/tmp/archivio-drive'))
 OSSERVATORIO = os.environ.get('OSSERVATORIO', 'https://ctm-osservatorio-r44.onrender.com')
 TOKEN = os.environ.get('LETTORE_TOKEN', '')
@@ -47,6 +49,19 @@ class Drive:
             r.raise_for_status(); d = r.json(); out += d.get('files', []); tok = d.get('nextPageToken')
             if not tok: return out
 
+    def scarica_su_file(self, fid, dest):
+        with self.s.get(f'{API}/files/{fid}', params={'alt': 'media', 'supportsAllDrives': 'true'}, timeout=600, stream=True) as r:
+            r.raise_for_status()
+            with open(dest, 'wb') as f:
+                for blocco in r.iter_content(1 << 20): f.write(blocco)
+
+    def carica(self, padre, nome, dati, tipo='application/gzip'):
+        meta = json.dumps({'name': nome, 'parents': [padre]})
+        corpo = (b'--confine\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta.encode() + b'\r\n--confine\r\nContent-Type: ' + tipo.encode() + b'\r\n\r\n' + dati + b'\r\n--confine--')
+        r = self.s.post('https://www.googleapis.com/upload/drive/v3/files', params={'uploadType': 'multipart', 'supportsAllDrives': 'true'}, data=corpo,
+                        headers={'Content-Type': 'multipart/related; boundary=confine'}, timeout=120)
+        r.raise_for_status(); return r.json()
+
     def scarica(self, fid):
         r = self.s.get(f'{API}/files/{fid}', params={'alt': 'media', 'supportsAllDrives': 'true'}, timeout=120)
         r.raise_for_status(); return r.content
@@ -69,6 +84,11 @@ def prepara_statico(drive, base, giorno, cartelle_radice):
     base.mkdir(parents=True, exist_ok=True)
     dati = drive.scarica(zips[-1]['id']); (base / 'static.zip').write_bytes(dati)
     (base / 'static-metadata.json').write_text(json.dumps({'retrieved_at': datetime.strptime(zips[-1]['name'][:15], '%Y%m%dT%H%M%S').replace(tzinfo=timezone.utc).isoformat(), 'drive_file': zips[-1]['name']}))
+    return costruisci_orario(base, giorno, dati)
+
+
+def costruisci_orario(base, giorno, dati):
+    """schedule.sqlite e plan.json dallo statico (byte dello zip GTFS), come li produce il collettore."""
     gs = giorno.replace('-', ''); wd = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')[datetime.fromisoformat(giorno).weekday()]
     with zipfile.ZipFile(io.BytesIO(dati)) as z:
         righe = lambda n: list(csv.DictReader(io.TextIOWrapper(z.open(n), encoding='utf-8-sig'))) if n in z.namelist() else []
@@ -152,20 +172,96 @@ def giro(drive):
             STORICO[g] = p; LETTORI.pop(g, None)
 
 
+DR_NOME = re.compile(r'^ctm-(\d{4}-\d{2}-\d{2})(-originali)?\.zip$')
+
+
+def apri_giornata_dr(drive, f, giorno):
+    """Estrae da un archivio giornaliero del disaster recovery la struttura del collettore (solo posizioni e orario)."""
+    base = LAVORO / ('dr-' + giorno); base.mkdir(parents=True, exist_ok=True)
+    zf = LAVORO / f'dr-{giorno}.zip'
+    drive.scarica_su_file(f['id'], zf)
+    nota = {}
+    with zipfile.ZipFile(zf) as z:
+        nomi = z.namelist()
+        def estrai(m, dest):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(m) as a, open(dest, 'wb') as b: b.write(a.read())
+        for chiave in ('plan.json', 'schedule.sqlite', 'static.zip', 'static-metadata.json'):
+            c = sorted((m for m in nomi if m.rsplit('/', 1)[-1] == chiave), key=len)
+            if c: estrai(c[0], base / chiave); nota[chiave] = c[0]
+        vp = [m for m in nomi if 'vehicle-positions' in m.rsplit('/', 1)[-1]]
+        nota['membri_posizioni'] = len(vp); nota['esempio'] = vp[:3]
+        for m in vp:
+            nome = m.rsplit('/', 1)[-1]
+            if nome.endswith('.json') or nome.endswith('.pb.gz'):
+                estrai(m, base / 'snapshots' / nome)
+            elif nome.endswith('.pb'):
+                mm = re.search(r'(\d{8}T\d{6})', nome)
+                if not mm: continue
+                ts = datetime.strptime(mm.group(1), '%Y%m%dT%H%M%S').replace(tzinfo=timezone.utc); stem = nome[:-3]
+                with z.open(m) as a: dati = a.read()
+                (base / 'snapshots').mkdir(parents=True, exist_ok=True)
+                (base / 'snapshots' / (stem + '.pb.gz')).write_bytes(gzip.compress(dati, 6))
+                (base / 'snapshots' / (stem + '.json')).write_text(json.dumps({'requested_at': ts.isoformat(), 'valid_gtfs_rt': True, 'target_interval_seconds': 30}))
+    zf.unlink()
+    if not (base / 'schedule.sqlite').exists() and (base / 'static.zip').exists():
+        costruisci_orario(base, giorno, (base / 'static.zip').read_bytes())
+    if not (base / 'plan.json').exists():
+        inizio = datetime.fromisoformat(giorno).replace(tzinfo=TZ) + timedelta(hours=3)
+        (base / 'plan.json').write_text(json.dumps({'service_date': giorno, 'collection_start': inizio.isoformat(), 'collection_end': (inizio + timedelta(days=1)).isoformat()}))
+    return base, nota
+
+
+def giro_passato(drive, massimo=1):
+    """Giornate dal 7 novembre: calcolate una volta dall'archivio del disaster recovery e conservate in «risultati calcolati»."""
+    import shutil
+    risultati = {f['name']: f for f in drive.figli(RISULTATI_ID)}
+    ha_storico, ha_orario = presenti()
+    calcolate = 0
+    for f in sorted(drive.figli(DR_ID), key=lambda f: f['name']):
+        m = DR_NOME.match(f['name'])
+        if not m: continue
+        g = m.group(1); st = STATO['giornate'].setdefault(g, {}); st['fonte'] = 'disaster recovery'
+        ns, no = f'storico-{g}.json.gz', f'orario-{g}.json.gz'
+        if ns in risultati and no in risultati:
+            if g not in ha_orario: invia('/api/schedule', json.loads(gzip.decompress(drive.scarica(risultati[no]['id']))))
+            if g not in ha_storico: invia('/api/history', json.loads(gzip.decompress(drive.scarica(risultati[ns]['id']))))
+            st.update(finito=True, da_risultati=True); continue
+        if calcolate >= massimo: continue
+        base, nota = apri_giornata_dr(drive, f, g); st['archivio'] = nota
+        try:
+            sch = daily_reader.schedule(base); sch['sourceLabel'] = 'GTFS congelato per la giornata di servizio ' + g + ' (archivio disaster recovery)'
+            r = history_reader.Reader(base)
+            while True:
+                r.scan(max_seconds=60)
+                if r.replay_complete: break
+            p = r.payload()
+            invia('/api/schedule', sch); invia('/api/history', p)
+            for nome, val in ((no, sch), (ns, p)):
+                if nome not in risultati: drive.carica(RISULTATI_ID, nome, gzip.compress(json.dumps(val, separators=(',', ':')).encode(), 6))
+            st.update(finito=True, corse_osservate=len(p['trips']), arrivi_confermati=p['actualCompleted'], avvicinamenti=len(p['approaches']),
+                      istantanee=p['processedVehicleSnapshots'], inviato=datetime.now(TZ).isoformat(timespec='seconds'))
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+        calcolate += 1
+    return calcolate
+
+
 def avvia():
     STATO['chiave_presente'] = os.path.exists(CHIAVE)
     if not TOKEN: STATO['errore'] = 'LETTORE_TOKEN mancante'; return
 
     def ciclo():
-        drive = None
+        drive = None; arretrato = 0
         while True:
             STATO['chiave_presente'] = os.path.exists(CHIAVE)
             if STATO['chiave_presente']:
                 try:
                     drive = drive or Drive(); STATO['attivo'] = True
                     giro(drive); STATO['errore'] = None
+                    arretrato = giro_passato(drive, massimo=2)
                 except Exception as e:
                     STATO['errore'] = f'{type(e).__name__}: {str(e)[:200]}'; LOG.warning('lettore drive: %s', STATO['errore'])
                 STATO['ultimo_giro'] = datetime.now(TZ).isoformat(timespec='seconds')
-            time.sleep(300)
+            time.sleep(30 if arretrato else 300); arretrato = 0
     threading.Thread(target=ciclo, daemon=True, name='lettore-drive').start()
