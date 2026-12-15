@@ -11,7 +11,7 @@ Serve i file della dashboard e due indirizzi:
 - /api/osservato : per ogni corsa del programma, prima e ultima ora in cui il suo trip_id compare nelle posizioni,
   dentro la finestra della corsa (da 30 min prima della partenza a 90 min dopo l'arrivo). Avvistata non vuol dire effettuata.
 Il servizio tiene i dati solo in memoria: se si riavvia, l'osservato riparte dall'avvio e la risposta lo dichiara."""
-import csv, gzip, math, hashlib, io, json, logging, os, statistics, threading, time, zipfile
+import csv, gzip, math, hashlib, io, json, logging, os, statistics, sys, threading, time, zipfile
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -601,6 +601,11 @@ class Gestore(SimpleHTTPRequestHandler):
                 doc.update(corse=sorted(o['vist'].values()), ricostruite=sorted(o['ric'].values()), campi=['indice_corsa_nel_programma', 'primo_avvistamento_s', 'ultimo_avvistamento_s', 'posizioni'],
                            generato=datetime.now(TZ).isoformat(timespec='seconds'), servizio_avviato=STATO['avvio'], errori=STATO['errori'][-3:])
             return self.json(doc)
+        if p == '/api/lettore-drive':
+            try:
+                import lettore_drive
+                return self.json({k: v for k, v in lettore_drive.STATO.items()})
+            except Exception as e: return self.json({'errore': str(e)}, 503)
         if p.startswith('/api/v2/'):
             from urllib.parse import parse_qs
             q = parse_qs(self.path.split('?', 1)[1]) if '?' in self.path else {}
@@ -628,4 +633,9 @@ class Gestore(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     threading.Thread(target=ciclo, daemon=True).start()
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lettori'))
+        import lettore_drive; lettore_drive.avvia()
+    except Exception as e:
+        LOG.warning('lettore Drive non avviato: %s', e)
     ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '10000'))), Gestore).serve_forever()
