@@ -47,6 +47,8 @@ http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
     if (u.pathname === '/api/percorsi-linee') { const r = await fetch(DIRETTA + '/percorsi.json'); res.writeHead(r.status, {'Content-Type': 'application/json', 'Cache-Control': 'max-age=3600'}); return res.end(Buffer.from(await r.arrayBuffer())); }
+    if (req.method !== 'GET' && req.method !== 'HEAD' && (/^\/api\/(history|schedule|headways|fleet-peaks-reader|archive-save-status|operations|reader-source)$/.test(u.pathname) || /-work$/.test(u.pathname))
+        && (!process.env.LETTORE_TOKEN || req.headers['x-lettore-token'] !== process.env.LETTORE_TOKEN)) { res.writeHead(401, {'Content-Type': 'text/plain'}); return res.end('Non autorizzato'); }
     const chunks = []; for await (const c of req) chunks.push(c);
     const request = new Request(u, {method: req.method, headers: Object.entries(req.headers).filter(([k]) => !['host', 'connection'].includes(k)).map(([k, v]) => [k, String(v)]), body: ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks)});
     const r = await worker.fetch(request, env, ctx);
