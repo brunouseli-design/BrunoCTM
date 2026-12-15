@@ -40,6 +40,33 @@ async function aggiornaIntervalli() {
     const v = await r.text(); await BUCKET.put('headways/latest.json', v, {httpMetadata: {contentType: 'application/json'}}); }
   catch (e) { console.log('intervalli:', e.message); } }
 
+// ---- metodo CTM per la vista Linea per linea: percorsi misurati col GPS e scarto sul percorso (servizio ctm-dashboard-diretta)
+const CACHE = {};
+async function prendi(percorso, durata) { const c = CACHE[percorso]; if (c && Date.now() - c.t < durata) return c.v;
+  const r = await fetch(DIRETTA + percorso, {signal: AbortSignal.timeout(60000)}); if (!r.ok) throw Error(percorso + ' HTTP ' + r.status); const v = await r.json(); CACHE[percorso] = {t: Date.now(), v}; return v; }
+const ESCLUSE = new Set(['NN', '1L']); const SOGLIA = 0.8;
+async function metodoCtm() {
+  try {
+    const [P, G] = await Promise.all([prendi('/percorsi.json', 3600e3), prendi('/api/programma', 600e3)]);
+    let O = null; try { O = await prendi('/api/v2/osservato', 30e3); } catch {}
+    const perc = new Map(P.map(p => [p.percorso, p])), corsePerVar = {};
+    for (const c of G.corse) corsePerVar[c[0]] = (corsePerVar[c[0]] || 0) + 1;
+    const linee = {};
+    for (const v of G.varianti) { const L = linee[v[1]] ??= {var: [], corse: 0, coperte: 0}; const n = corsePerVar[v[0]] || 0; L.corse += n; if (perc.has(v[0])) L.coperte += n; L.var.push({id: v[0], dir: v[2], n, p: perc.get(v[0])}); }
+    const sc = {}; if (O) for (const m of O.mezzi) if (m.linea && m.scarto_s != null && m.fase === 'in_corsa' && ((m.stato === 'visto' && m.sul_percorso) || m.stato === 'ricostruito')) (sc[m.linea] ??= []).push(m.scarto_s);
+    const med = a => { if (!a?.length) return null; const b = [...a].sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
+    const out = {};
+    for (const [l, L] of Object.entries(linee)) {
+      const mis = P.filter(p => p.linea === l), tot = mis.reduce((s, p) => s + p.lunghezza_ricostruita_m, 0), vc = mis.reduce((s, p) => s + p.m_verificati_corroborati, 0);
+      const quota = tot ? vc / tot : 0, sensi = {};
+      for (const d of ['0', '1']) { const v = L.var.filter(x => x.dir === d && x.p).sort((a, b) => b.n - a.n)[0]; if (v) sensi[d] = {km: v.p.lunghezza_ricostruita_m / 1000, incertezza_m: v.p.incertezza_m, corse: v.n}; }
+      const fonte = ESCLUSE.has(l) ? 'r44' : (quota >= SOGLIA && L.coperte > 0 ? 'ctm' : 'in_misura');
+      out[l] = {fonte, quota_misurata: +quota.toFixed(3), corse_oggi: L.corse, corse_con_percorso: L.coperte, sensi, scarto_mediano_s: med(sc[l]), mezzi_misurati: sc[l]?.length || 0};
+    }
+    return {soglia: SOGLIA, escluse: [...ESCLUSE], generato: new Date().toISOString(), linee: out, nota: 'Percorsi misurati col GPS (35 giornate al 11/12/2026), regola «strada comune» non applicata in attesa del revisore. Scarto misurato sul percorso dal feed _v2.'};
+  } catch (e) { return {errore: e.message, linee: {}}; }
+}
+
 setInterval(() => { if (Date.now() - ultimoOrario > 6 * 3600 * 1000 || !fs.existsSync(file('schedule/' + giornoServizio() + '.json'))) aggiornaOrari(); }, 10 * 60 * 1000);
 setInterval(aggiornaIntervalli, 60 * 1000);
 
@@ -48,6 +75,7 @@ http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
     if (u.pathname === '/api/presenti') { const l = async p => (await BUCKET.list({prefix: p, limit: 5000})).objects.map(o => o.key.slice(p.length).replace(/\.json$/, ''));
       res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}); return res.end(JSON.stringify({history: await l('history/'), schedule: await l('schedule/')})); }
+    if (u.pathname === '/api/metodo-ctm') { const v = await metodoCtm(); res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}); return res.end(JSON.stringify(v)); }
     if (u.pathname === '/api/percorsi-linee') { const r = await fetch(DIRETTA + '/percorsi.json'); res.writeHead(r.status, {'Content-Type': 'application/json', 'Cache-Control': 'max-age=3600'}); return res.end(Buffer.from(await r.arrayBuffer())); }
     if (req.method !== 'GET' && req.method !== 'HEAD' && (/^\/api\/(history|schedule|headways|fleet-peaks-reader|archive-save-status|operations|reader-source)$/.test(u.pathname) || /-work$/.test(u.pathname))
         && (!process.env.LETTORE_TOKEN || req.headers['x-lettore-token'] !== process.env.LETTORE_TOKEN)) { res.writeHead(401, {'Content-Type': 'text/plain'}); return res.end('Non autorizzato'); }
