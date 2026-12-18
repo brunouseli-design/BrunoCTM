@@ -1,6 +1,6 @@
 // Costruisce schedule/<giorno>.json nel formato della Release 44 dallo statico GTFS CTM corrente.
 // Sola lettura del file pubblico estrazione_gtfs.zip. Nessun altro accesso.
-import {unzipSync, strFromU8} from 'fflate';
+import {unzipSync, strFromU8, Unzip, UnzipInflate} from 'fflate';
 import crypto from 'node:crypto';
 export const STATICO = 'https://flashnetctm.miz.it/download/gtfs/estrazione_gtfs.zip';
 
@@ -29,7 +29,8 @@ export async function scaricaStatico() {
 }
 
 export function costruisciGiorni(statico, giorni) {
-  const f = unzipSync(statico.zip, {filter: x => x.name !== 'shapes.txt'}), leggi = n => f[n] ? csv(strFromU8(f[n])) : [];
+  const needed = new Set(['calendar.txt','calendar_dates.txt','routes.txt','stops.txt','trips.txt']);
+  const f = unzipSync(statico.zip, {filter: x => needed.has(x.name)}), leggi = n => f[n] ? csv(strFromU8(f[n])) : [];
   const cal = leggi('calendar.txt'), cd = leggi('calendar_dates.txt');
   const rotte = Object.fromEntries(leggi('routes.txt').map(r => [r.route_id, (r.route_short_name || r.route_id).trim()]));
   const fermate = Object.fromEntries(leggi('stops.txt').filter(s => s.stop_lat && s.stop_lon).map(s => [s.stop_id, {name: (s.stop_name || '').trim(), lat: +s.stop_lat, lon: +s.stop_lon, code: (s.stop_code || '').trim()}]));
@@ -37,16 +38,45 @@ export function costruisciGiorni(statico, giorni) {
     const a = new Set(cal.filter(c => c.start_date <= gs && gs <= c.end_date && c[wd] === '1').map(c => c.service_id));
     for (const c of cd) if (c.date === gs) (c.exception_type === '1' ? a.add(c.service_id) : a.delete(c.service_id)); return a; };
   const perGiorno = giorni.map(g => ({g, att: attivi(g)}));
-  const corse = {}; for (const t of leggi('trips.txt')) for (const {g, att} of perGiorno) if (att.has(t.service_id)) (corse[t.trip_id] ??= {t, giorni: []}).giorni.push(g);
-  // stop_times e' grande (oltre 40 MB): si legge riga per riga, senza oggetti intermedi
-  const st = {}; {
-    const testo = strFromU8(f['stop_times.txt']); delete f['stop_times.txt'];
-    let i = testo.indexOf('\n'); const testa = testo.slice(0, i).replace(/^\uFEFF/, '').trim().split(',');
-    const K = n => testa.indexOf(n), kt = K('trip_id'), ka = K('arrival_time'), kd = K('departure_time'), ks = K('stop_id'), kq = K('stop_sequence');
-    while (i < testo.length) { const j = testo.indexOf('\n', i + 1), riga = testo.slice(i + 1, j < 0 ? testo.length : j).replace(/\r$/, ''); i = j < 0 ? testo.length : j;
-      if (!riga) continue; const c = riga.split(','); if (!corse[c[kt]]) continue;
-      (st[c[kt]] ??= []).push([+c[kq], c[ks], sec(c[ka]), sec(c[kd])]); }
-  }
+  const corse = Object.create(null); for (const t of leggi('trips.txt')) for (const {g, att} of perGiorno) if (att.has(t.service_id)) (corse[t.trip_id] ??= {t, giorni: []}).giorni.push(g);
+  // Decodifica stop_times a blocchi: non conserva CSV decompresso o stringa completa.
+  const st = Object.create(null); let pending = '', head, keys, found = false, complete = false;
+  const consume = line => {
+    line = line.replace(/\r$/, '');
+    if (!head) {
+      head = line.replace(/^\uFEFF/, '').trim().split(',');
+      keys = ['trip_id','arrival_time','departure_time','stop_id','stop_sequence'].map(k => head.indexOf(k));
+      if (keys.includes(-1)) throw new Error('stop_times CSV senza colonne richieste');
+      return;
+    }
+    if (!line) return;
+    // I campi di tempo sono semplici; preserva i campi CSV quotati quando presenti.
+    const lead = line.split(',');
+    const c = line.includes('"') ? csv(head.join(',') + '\n' + line)[0] : null;
+    const cols = c ? keys.map(k => c[head[k]]) : keys.map(k => lead[k]);
+    const [id, arr, dep, stop, seq] = cols;
+    if (!Object.hasOwn(corse, id)) return;
+    (st[id] ??= []).push([+seq, stop, sec(arr), sec(dep)]);
+  };
+  const unzip = new Unzip(entry => {
+    if (entry.name !== 'stop_times.txt') return;
+    if (found) throw new Error('stop_times duplicato');
+    found = true; const dec = new TextDecoder('utf-8', {fatal: true});
+    entry.ondata = (err, data, final) => {
+      if (err) throw err;
+      pending += dec.decode(data, {stream: !final});
+      let start = 0, end;
+      while ((end = pending.indexOf('\n', start)) !== -1) { consume(pending.slice(start, end)); start = end + 1; }
+      pending = pending.slice(start);
+      if (pending.length > 1024 * 1024) throw new Error('Riga stop_times troppo lunga');
+      if (final) { if (pending) consume(pending); complete = true; }
+    };
+    entry.start();
+  });
+  unzip.register(UnzipInflate);
+  const chunk = 16384;
+  for (let i=0; i<statico.zip.length; i+=chunk) unzip.push(statico.zip.subarray(i,i+chunk),i+chunk>=statico.zip.length);
+  if (!found || !complete || !head) throw new Error('stop_times mancante o incompleto');
   const out = {};
   const validita = {start: cal.reduce((m, c) => !m || c.start_date < m ? c.start_date : m, ''), end: cal.reduce((m, c) => c.end_date > m ? c.end_date : m, '')};
   const mtime = statico.modificato ? Math.round(Date.parse(statico.modificato) / 1000) : Math.round(Date.now() / 1000);

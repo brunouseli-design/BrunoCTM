@@ -2,7 +2,7 @@
 // Esegue il Worker originale della Release 44 in Node, con un BUCKET su disco al posto dello storage della piattaforma.
 // Dati: statico GTFS CTM corrente (orario.mjs), feed GTFS-RT _v2 pubblici, intervalli fra i passaggi dal servizio
 // ctm-dashboard-diretta (metodo dei percorsi misurati). Sola lettura dei feed pubblici; non scrive su sistemi CTM.
-import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import {spawn} from 'node:child_process';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import {scheduleCoordinator} from './schedule-supervisor.mjs';
 import worker from './dist/server/index.js';
 const DIR = process.env.DATI || '/tmp/osservatorio'; const PORT = +(process.env.PORT || 10000);
 const DIRETTA = process.env.DIRETTA || 'https://percorsi-live-q7m3.onrender.com';
@@ -24,7 +24,11 @@ const oggetto = (k, buf, meta = {}) => ({key: k, size: buf.length, uploaded: new
   body: new Response(buf).body, text: async () => buf.toString('utf8'), json: async () => JSON.parse(buf.toString('utf8')), arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)});
 const BUCKET = {
   async get(k) { try { const buf = fs.readFileSync(file(k)); let meta = {}; try { meta = JSON.parse(fs.readFileSync(file(k) + '.meta')); } catch {} return oggetto(k, buf, meta); } catch { return null; } },
-  async head(k) { const o = await this.get(k); return o && {...o, body: null}; },
+  async head(k) { try {
+    const f=file(k), st=fs.statSync(f); if(!st.isFile()) return null;
+    let meta={};try{meta=JSON.parse(fs.readFileSync(f+'.meta'));}catch{}
+    return {key:k,size:st.size,uploaded:new Date(meta.uploaded||Date.now()),customMetadata:meta.customMetadata||{},httpMetadata:meta.httpMetadata||{},body:null};
+  } catch{return null;} },
   async put(k, v, opt = {}) { const f = file(k); fs.mkdirSync(path.dirname(f), {recursive: true});
     const buf = typeof v === 'string' ? Buffer.from(v) : v instanceof ArrayBuffer ? Buffer.from(v) : ArrayBuffer.isView(v) ? Buffer.from(v.buffer, v.byteOffset, v.byteLength) : Buffer.from(await new Response(v).arrayBuffer());
     fs.writeFileSync(f + '.tmp', buf); fs.renameSync(f + '.tmp', f);
@@ -33,18 +37,15 @@ const BUCKET = {
   async list({prefix = '', limit = 1000, cursor = null} = {}) {
     const out = []; const giro = d => { let v = []; try { v = fs.readdirSync(d, {withFileTypes: true}); } catch {} for (const e of v) { const p = path.join(d, e.name); if (e.isDirectory()) giro(p); else if (!e.name.endsWith('.meta') && !e.name.endsWith('.tmp')) out.push(path.relative(DIR, p).split(path.sep).map(decodeURIComponent).join('/')); } };
     giro(DIR); const chiavi = out.filter(k => k.startsWith(prefix)).sort(); const da = cursor ? +cursor : 0, pag = chiavi.slice(da, da + limit);
-    const objects = await Promise.all(pag.map(async k => { const o = await this.head(k); return {key: k, size: o.size, uploaded: o.uploaded, customMetadata: o.customMetadata}; }));
-    return {objects, truncated: da + limit < chiavi.length, cursor: da + limit < chiavi.length ? String(da + limit) : undefined, delimitedPrefixes: []}; }
+    const objects = await Promise.all(pag.map(async k => { const o = await this.head(k); return o && {key: k, size: o.size, uploaded: o.uploaded, customMetadata: o.customMetadata}; }));
+    return {objects: objects.filter(Boolean), truncated: da + limit < chiavi.length, cursor: da + limit < chiavi.length ? String(da + limit) : undefined, delimitedPrefixes: []}; }
 };
 const env = {BUCKET}; const ctx = {waitUntil: p => Promise.resolve(p).catch(() => {}), passThroughOnException() {}};
 
 // ---- orari del giorno, di ieri e di domani dallo statico corrente (processo separato: lo statico e' grande)
 const romeDay = (t = Date.now()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(t));
 const giornoServizio = () => romeDay(Date.now() - 3 * 3600 * 1000);
-let ultimoOrario = 0;
-function aggiornaOrari() { const g = giornoServizio(), d = new Date(g + 'T12:00:00Z');
-  const giorni = [-1, 0, 1].map(k => new Date(d.getTime() + k * 86400000).toISOString().slice(0, 10));
-  return new Promise(ok => { const p = spawn(process.execPath, ['--max-old-space-size=380', 'orario-cli.mjs', DIR, ...giorni], {stdio: 'inherit'}); p.on('exit', c => { ultimoOrario = Date.now(); console.log('orari', giorni.join(' '), 'uscita', c); ok(); }); }); }
+const orari = scheduleCoordinator({dir:DIR,serviceDay:giornoServizio,file});
 
 // ---- intervalli fra i passaggi (vista «Quanto passa tra un bus e l'altro») dal servizio in diretta, nello schema della Release 44
 async function aggiornaIntervalli() {
@@ -79,13 +80,23 @@ async function metodoCtm() {
   } catch (e) { return {errore: e.message, linee: {}}; }
 }
 
-setInterval(() => { if (Date.now() - ultimoOrario > 6 * 3600 * 1000 || !fs.existsSync(file('schedule/' + giornoServizio() + '.json'))) aggiornaOrari(); }, 10 * 60 * 1000);
+setInterval(() => void orari.refresh(), 120000);
 setInterval(aggiornaIntervalli, 60 * 1000);
 
 http.createServer(async (req, res) => {
+  let release=null;
   try {
     const u = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
     if (u.pathname !== '/health' && !autorizzato(req)) { res.writeHead(401, {'WWW-Authenticate': 'Basic realm="Osservatorio", charset="UTF-8"', 'Content-Type': 'text/plain; charset=utf-8'}); return res.end('Accesso riservato'); }
+    if (u.pathname === '/api/orario-stato' && (req.method==='GET'||req.method==='HEAD')) {
+      const state=orari.status();res.writeHead(state.ready?200:503,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(req.method==='HEAD'?undefined:JSON.stringify(state));
+    }
+    const heavy = u.pathname.startsWith('/api/') && !['/api/presenti','/api/orario-stato'].includes(u.pathname)
+      || u.pathname.startsWith('/percorsi-misurati/');
+    if(heavy){
+      release=await orari.foreground();
+      if(!release){const s=orari.status(), boot=!s.ready&&s.phase==='refreshing';res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store','Retry-After':boot?'15':'2'});return res.end(JSON.stringify({code:boot?'SCHEDULE_WARMING':'MIRROR_BUSY',error:boot?'Orario di oggi in preparazione':'Elaborazione in corso, riprova fra pochi secondi'}));}
+    }
     // Dashboard dei percorsi misurati servita dallo stesso indirizzo (stessa password, niente secondo accesso nel riquadro)
     if (u.pathname === '/percorsi-misurati') { res.writeHead(301, {Location: '/percorsi-misurati/' + u.search}); return res.end(); }
     if (u.pathname.startsWith('/percorsi-misurati/')) {
@@ -103,6 +114,7 @@ http.createServer(async (req, res) => {
     const r = await worker.fetch(request, env, ctx);
     const h = {}; r.headers.forEach((v, k) => { h[k] = v; });
     res.writeHead(r.status, h); res.end(Buffer.from(await r.arrayBuffer()));
-  } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500, {'Content-Type': 'text/plain'}); res.end('Errore: ' + e.message); }
+  } catch (e) { console.error(e); if (!res.headersSent) res.writeHead(500, {'Content-Type': 'text/plain'}); res.end('Errore: ' + e.message); } finally {release?.();}
 }).listen(PORT, () => console.log('Osservatorio in ascolto su', PORT));
-aggiornaOrari().then(aggiornaIntervalli);
+setTimeout(() => void orari.refresh(), orari.startupDelay);
+setTimeout(aggiornaIntervalli, 45000);
