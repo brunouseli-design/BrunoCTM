@@ -218,6 +218,8 @@ def analyze(make_archive=True):
     stats = Counter()
     hours = defaultdict(Counter)
     for mpath in sorted((BASE / 'snapshots').rglob('*.json')):
+        if mpath.parent.name == 'v2':
+            continue  # separate feed lineage, not part of legacy figures
         m = json.loads(mpath.read_text())
         attempted_slots.add((m['scheduled_at'], m['kind']))
         stats['requests'] += 1
@@ -416,6 +418,12 @@ class Handler(BaseHTTPRequestHandler):
         expected='Basic '+base64.b64encode(('ctm:'+password).encode()).decode()
         if not password or not hmac.compare_digest(self.headers.get('Authorization',''),expected):
             self.send_response(401);self.send_header('WWW-Authenticate','Basic realm="CTM archive"');self.end_headers();return
+        if self.path=='/v2-archive.json':
+            from v2_archive import latest
+            body=json.dumps(latest(ROOT,now().astimezone(TZ).date())).encode()
+            self.send_response(200);self.send_header('Content-Type','application/json')
+            self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store')
+            self.end_headers();self.wfile.write(body);return
         archive=ROOT/('ctm-'+DAY.isoformat()+'.zip')
         allowed={'/archive.zip':archive,'/statistics.json':BASE/'report/statistics.json',
                  '/routes.csv':BASE/'report/routes.csv','/status.json':BASE/'status.json'}
