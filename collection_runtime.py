@@ -5,6 +5,7 @@ import fcntl,hashlib,importlib.util,json,logging,os,signal,subprocess,sys,thread
 from datetime import date,datetime,timedelta,timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from v2_archive import Archive
 TZ=ZoneInfo('Europe/Rome');FIRST=date(2026,11,8);LAST=date(2026,12,31)
 # Absolute safety ceiling only when no static was acquired. It is not a GTFS end time.
 DEADLINE=datetime(2027,1,1,7,tzinfo=timezone.utc).timestamp()
@@ -69,6 +70,7 @@ def heavy_worker(root,day,mode):
 class ServiceDay:
  def __init__(self,root,day,clock=time.time,launcher=None):
   self.m=module_for(root,day);self.root=Path(root);self.day=day;self.clock=clock;self.worker=None;self.worker_started=0;self.last_launch=0;self.launcher=launcher or self.launch
+  self.v2=Archive(self.m)
   self.last_cycle=None;self.error_type=None;self.done=False;self.plan=None
  def launch(self,mode):
   logdir=self.root/'ctm-runtime-v2/jobs';logdir.mkdir(parents=True,exist_ok=True)
@@ -103,10 +105,16 @@ class ServiceDay:
   m.BASE.mkdir(parents=True,exist_ok=True);self.manage_static(now)
   end=datetime.fromisoformat(self.plan['collection_end']).timestamp() if self.plan else min(m.MIDNIGHT.timestamp()+72*3600,DEADLINE)
   if now>=end:
+   self.v2.close()  # last aligned v2 writes precede the closure marker and DR
+   now=self.clock()
    self.done=True
    atomic(self.root/'ctm-runtime-v2/closed'/(self.day.isoformat()+'.json'),{'service_date':self.day.isoformat(),'closed_at':datetime.fromtimestamp(now,timezone.utc).isoformat(),'static_available':bool(self.plan),'provisional_ceiling':not bool(self.plan),'collection_end':end})
    return None
   slot=int(now)
+  same_day=datetime.fromtimestamp(now,TZ).date()==self.day
+  if self.day >= date(2026,12,18) and (same_day or self.plan):
+   try:self.v2.submit(slot,same_day)
+   except Exception as exc:logging.warning('CTM_V2_ARCHIVE_SUBMIT_ERROR type=%s',type(exc).__name__)
   # A static failure never prevents either raw feed request.
   from concurrent.futures import ThreadPoolExecutor
   with ThreadPoolExecutor(max_workers=2) as pool:records=list(pool.map(lambda k:m.capture(k,slot),m.FEEDS))
@@ -126,6 +134,7 @@ class ServiceDay:
     except Exception as e:self.error_type=type(e).__name__;logging.error('COLLECTION_V2_RETRY day=%s type=%s',self.day,self.error_type);wait=30
     STOP.wait(wait)
   finally:
+   self.v2.close()
    if self.worker and self.worker.poll() is None:self.worker.terminate()
 
 def main(root):
