@@ -298,7 +298,10 @@ def leggi_posizioni(chiave='osservato', url=VP, v2=False):
         for rec in oss['mezzi']:   # previsione AVM alla prossima fermata del mezzo, sulla stessa corsa
             d = oss['_tu'].get(rec['corsa']) if rec.get('corsa') is not None else None
             if d and rec.get('prossima_fermata') in d: rec['ritardo_avm_s'] = int(d[rec['prossima_fermata']])
-        if v2: aggiorna_extra(prog, oss, mz, ora)
+        if v2:
+            aggiorna_extra(prog, oss, mz, ora)
+            try: aggiorna_regolarita(prog, oss)
+            except Exception as e: LOG.warning('regolarita: %s', e)
 
 
 def ricostruisci(prog, oss, m, mz, ora):
@@ -529,6 +532,86 @@ def headways_r44(prog, oss):
             'results': res, 'quality': {}, 'method': "Passaggi ricavati dal metodo dei percorsi misurati (feed _v2): un passaggio quando la prossima fermata del mezzo, collocato sul percorso misurato della sua corsa, supera la fermata fra due letture a 30 secondi. Una osservazione per corsa e fermata; sensi e destinazioni separati; intervalli attraverso lacune di lettura esclusi. Non e' conferma di sosta o apertura porte."}
 
 
+# ---------------- regolarita' in diretta: distanza in minuti fra i mezzi della stessa linea e senso, a ogni lettura
+REG = {'gruppo_min_s': 120, 'gruppo_quota': 0.35, 'buco_quota': 1.6, 'storia_s': 4 * 3600}
+
+def _media(v): return sum(v) / len(v) if v else None
+
+def regolarita(prog, oss, linea=None):
+    """Intervallo istantaneo. Ogni mezzo abbinato a una corsa (visto o ricostruito) e' collocato sul percorso misurato; la sua
+    progressiva diventa 'tempo programmato trascorso dalla partenza' (tau). In ogni linea e senso i mezzi si ordinano per tau:
+    la differenza di tau fra un mezzo e quello davanti e' la distanza in minuti fra i due. Stima, non passaggio misurato."""
+    t = oss['ultima_lettura_s'] or 0
+    gruppi = defaultdict(list)
+    for rec in oss['mezzi']:
+        i = rec.get('corsa')
+        if i is None or rec.get('progressiva_m') is None or not rec.get('linea'): continue
+        pid = prog['corse'][i][0]; P = prog['_percorsi'].get(pid); ore = prog['_ore'][i]
+        if not P or ore[0] is None or ore[-1] is None: continue
+        dur = ore[-1] - ore[0]
+        if rec.get('fase') == 'in_attesa': tau = 0
+        else:
+            tp = ora_programmata_a(P, ore, rec['progressiva_m'])
+            if tp is None: continue
+            tau = max(0, min(dur, tp - ore[0]))
+        ferm = prog['_ferm'][pid]
+        gruppi[(rec['linea'], prog['_dir'].get(pid, ''))].append({
+            'mezzo': str(rec['id']), 'corsa': i, 'tau_s': int(tau), 'durata_s': int(dur), 'quota': round(tau / dur, 3) if dur else 0,
+            'fase': rec.get('fase'), 'stato': rec.get('stato'), 'scarto_s': rec.get('scarto_s'), 'prossima': rec.get('nome_prossima'),
+            'partenza_s': ore[0], 'verso': (prog['fermate'].get(ferm[-1]) or [0, 0, ferm[-1]])[2], 'origine': (prog['fermate'].get(ferm[0]) or [0, 0, ferm[0]])[2]})
+    # programma: partenze per linea e senso, corse in corsa adesso
+    part, in_corsa_p, dur_p = defaultdict(list), defaultdict(int), defaultdict(list)
+    for i, (pid, s_, e_) in enumerate(prog['corse']):
+        k = (prog['_linea'][i], prog['_dir'].get(pid, ''))
+        if t - 2700 <= s_ <= t + 2700: part[k].append(s_); dur_p[k].append(e_ - s_)
+        if s_ <= t <= e_: in_corsa_p[k] += 1
+    out = []
+    for k in sorted(set(gruppi) | {k for k, n in in_corsa_p.items() if n}):
+        ln, d = k
+        if linea and ln != linea: continue
+        mm = sorted(gruppi.get(k, []), key=lambda r: -r['tau_s'])
+        pp = sorted(part.get(k, []))
+        hp = _media([b - a for a, b in zip(pp, pp[1:]) if b > a])
+        for r in mm:
+            if r['fase'] == 'in_attesa': r['posizione'] = 'al capolinea di partenza'
+            elif r['quota'] >= 0.97: r['posizione'] = 'in arrivo al capolinea'
+            else: r['posizione'] = 'in linea'
+        corsa = [r for r in mm if r['posizione'] == 'in linea']
+        gap = [a['tau_s'] - b['tau_s'] for a, b in zip(corsa, corsa[1:])]
+        soglia_g = max(REG['gruppo_min_s'], REG['gruppo_quota'] * hp) if hp else REG['gruppo_min_s']
+        soglia_b = REG['buco_quota'] * hp if hp else None
+        tratti = []
+        for j, r in enumerate(corsa):
+            r['davanti_s'] = gap[j - 1] if j > 0 else None
+            r['dietro_s'] = gap[j] if j < len(gap) else None
+            r['in_gruppo'] = any(x is not None and x < soglia_g for x in (r['davanti_s'], r['dietro_s']))
+            r['buco_davanti'] = bool(soglia_b and r['davanti_s'] is not None and r['davanti_s'] > soglia_b)
+            if j < len(gap):
+                tratti.append({'davanti': r['mezzo'], 'dietro': corsa[j + 1]['mezzo'], 'distanza_s': gap[j],
+                               'tipo': 'gruppo' if gap[j] < soglia_g else 'buco' if soglia_b and gap[j] > soglia_b else ''})
+        h = _media(gap); cv = (statistics.pstdev(gap) / h) if h and len(gap) > 1 else None
+        dmed = statistics.median(dur_p[k]) if dur_p.get(k) else None
+        out.append({'linea': ln, 'dir': d, 'verso': mm[0]['verso'] if mm else None, 'origine': mm[0]['origine'] if mm else None,
+                    'mezzi_in_corsa': len(corsa), 'mezzi_al_capolinea': len(mm) - len(corsa), 'corse_programmate_in_corsa': in_corsa_p.get(k, 0),
+                    'intervallo_programmato_s': round(hp) if hp else None, 'intervallo_stimato_s': round(h) if h else None,
+                    'intervallo_da_flotta_s': round(dmed / len(corsa)) if dmed and corsa else None, 'cv': round(cv, 2) if cv is not None else None,
+                    'attesa_media_s': round(h / 2 * (1 + cv * cv)) if h and cv is not None else None,
+                    'attesa_se_regolare_s': round(hp / 2) if hp else None,
+                    'gruppi': sum(1 for x in tratti if x['tipo'] == 'gruppo'), 'buchi': sum(1 for x in tratti if x['tipo'] == 'buco'),
+                    'soglia_gruppo_s': round(soglia_g), 'soglia_buco_s': round(soglia_b) if soglia_b else None, 'tratti': tratti if linea else None,
+                    'durata_corsa_s': round(dmed) if dmed else None, 'mezzi': mm if linea else None})
+    return {'ora_s': t, 'metodo': REG, 'righe': out}
+
+
+def aggiorna_regolarita(prog, oss):
+    """Storia breve per linea e senso (ultime 4 ore): ora, mezzi in corsa, intervallo stimato, cv, attesa, intervallo programmato."""
+    t = oss['ultima_lettura_s'] or 0; st = oss.setdefault('_reg', {})
+    for r in regolarita(prog, oss)['righe']:
+        k = r['linea'] + '|' + r['dir']
+        st.setdefault(k, []).append([t, r['mezzi_in_corsa'], r['intervallo_stimato_s'], r['cv'], r['attesa_media_s'], r['intervallo_programmato_s'], r['corse_programmate_in_corsa']])
+    for k in st: st[k] = [x for x in st[k] if x[0] > t - REG['storia_s']]
+
+
 def leggi_avvisi():
     raw = scarica(SA, 5 * 1024 * 1024); m = pb.FeedMessage(); m.ParseFromString(raw)
     testo = lambda ts: next((x.text for x in ts.translation), '') if ts else ''
@@ -649,10 +732,17 @@ class Gestore(SimpleHTTPRequestHandler):
                     f = (q.get('id') or [''])[0]
                     return self.json({'fermata': f, 'nome': (prog['fermate'].get(f) or [0, 0, f])[2], 'ora_s': o['ultima_lettura_s'], 'corse': prossimi(prog, o, f)})
                 if p == '/api/v2/headways-r44': return self.json(headways_r44(prog, o))
+                if p == '/api/v2/regolarita':
+                    ln = (q.get('linea') or [None])[0]
+                    doc = regolarita(prog, o, ln)
+                    if ln: doc['storia'] = {k: v for k, v in o.get('_reg', {}).items() if k.split('|')[0] == ln}
+                    doc['linee'] = sorted({x for x in prog['_linea']}, key=lambda x: (len(x), x))
+                    return self.json(doc)
                 if p == '/api/v2/avvisi': return self.json({'avvisi': STATO['avvisi']})
                 if p == '/api/v2/passaggi': return self.json({'campi': ['ora_s', 'fermata', 'linea', 'dir', 'mezzo', 'corsa', 'programmata_s'], 'passaggi': o['_pass'][-6000:]})
             return self.json({'errore': 'indirizzo sconosciuto'}, 404)
         if p in ('/nuova', '/nuova/'): self.path = '/nuova.html'
+        if p in ('/regolarita', '/regolarita/'): self.path = '/regolarita.html'
         return super().do_GET()
 
 
