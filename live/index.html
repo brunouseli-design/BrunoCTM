@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CTM servizio live</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e8eef0);--mut:light-dark(#5b6470,#9aa7ad);--acc:#0b5d63;--rule:light-dark(#dde2e6,#24323a)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:16px}h1{font-size:28px;margin:8px 0}
+.k{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.k div{flex:1 1 140px;border-top:3px solid var(--acc);padding-top:6px}
+.k b{display:block;font-size:28px}.m{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:6px 4px;border-bottom:1px solid var(--rule);text-align:right}td:first-child,th:first-child{text-align:left}
+.bar{height:6px;background:var(--rule)}.bar i{display:block;height:6px;background:var(--acc)}
+</style></head><body><main>
+<h1>CTM · servizio in diretta</h1>
+<p class="m" id="st">Caricamento…</p>
+<div class="k"><div><b id="mz">–</b>mezzi nel feed</div><div><b id="cp">–</b>corse in programma ora</div><div><b id="cv">–</b>completezza</div><div><b id="ef">–</b>età del feed</div></div>
+<table><thead><tr><th>Linea</th><th>Verso</th><th>Visti</th><th>In programma</th><th>Copertura</th></tr></thead><tbody id="tb"></tbody></table>
+<p class="m" id="nt"></p>
+</main>
+<script>
+{const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function go(){try{const d=await (await fetch('/api/live.json',{cache:'no-store'})).json();
+$('mz').textContent=d.mezzi??'–';$('cp').textContent=d.corse_programmate_ora??'–';
+$('cv').textContent=d.completezza==null?'–':Math.round(d.completezza*100)+'%';$('ef').textContent=d.eta_feed_s==null?'–':d.eta_feed_s+' s';
+$('st').textContent='Aggiornato '+new Date().toLocaleTimeString('it-IT')+' · giorno di servizio '+(d.giorno_servizio||'–')+(d.errore_feed?' · errore feed: '+d.errore_feed:'')+(d.errore_statico?' · errore statico: '+d.errore_statico:'');
+$('tb').innerHTML=(d.linee||[]).map(l=>{const p=l.programmati_ora||0,v=l.programmati_visti||0,c=p?Math.round(100*v/p):null;
+return '<tr><td>'+esc(l.linea)+'</td><td>'+esc(l.verso)+'</td><td>'+esc(l.visti)+'</td><td>'+esc(p||'')+'</td><td>'+(c==null?'':'<div class="bar"><i style="width:'+c+'%"></i></div>'+c+'%')+'</td></tr>'}).join('');
+$('nt').textContent=d.nota||''}catch(e){$('st').textContent='Dati non disponibili: '+e.message}}
+go();setInterval(go,30000)}
+</script></body></html>
