@@ -14,16 +14,19 @@ from zoneinfo import ZoneInfo
 
 from google.transit import gtfs_realtime_pb2 as pb
 
+import mezzi
+
 TZ = ZoneInfo('Europe/Rome')
 BASE = 'https://flashnetctm.miz.it/download/gtfs/'
 VP = BASE + 'gtfs-rt-vehicle-positions_v2.pb'
+TU = BASE + 'gtfs-rt-trip-updates_v2.pb'
 STATIC = BASE + 'estrazione_gtfs.zip'
 POLL, STATIC_EVERY = 30, 4 * 3600
 LOG = logging.getLogger('ctm-live')
 HERE = Path(__file__).parent
 LOCK = threading.Lock()
 S = {'static': None, 'static_at': 0, 'static_error': None,
-     'feed': None, 'feed_at': 0, 'feed_error': None}
+     'feed': None, 'feed_at': 0, 'feed_error': None, 'mz_static': None, 'mezzi': None, 'mezzi_error': None}
 
 
 def get(url, limit):
@@ -72,9 +75,13 @@ def load_static(raw):
 
 def refresh_static():
     try:
-        st = load_static(get(STATIC, 80 * 1024 * 1024))
+        raw = get(STATIC, 80 * 1024 * 1024)
+        st = load_static(raw)
+        oggi = datetime.now(TZ).date()
+        mz = mezzi.carica_statico(raw, [(oggi + timedelta(days=d)).strftime('%Y%m%d') for d in (-1, 0, 1)])
+        del raw
         with LOCK:
-            S['static'], S['static_at'], S['static_error'] = st, time.time(), None
+            S['static'], S['static_at'], S['static_error'], S['mz_static'] = st, time.time(), None, mz
         LOG.info('LIVE_STATIC_READY trips=%s', len(st['trips']))
     except Exception as e:
         with LOCK:
@@ -146,6 +153,14 @@ def loop():
             out = build(raw, S['static'], datetime.now(TZ))
             with LOCK:
                 S['feed'], S['feed_at'], S['feed_error'] = out, time.time(), None
+            if S['mz_static']:
+                try:
+                    tu = get(TU, 20 * 1024 * 1024)
+                except Exception:
+                    tu = None
+                snap = mezzi.fotografia(raw, tu, S['mz_static'], datetime.now(TZ))
+                with LOCK:
+                    S['mezzi'], S['mezzi_error'] = snap, (None if tu else 'ritardi CTM non disponibili')
         except Exception as e:
             with LOCK:
                 S['feed_error'] = type(e).__name__
@@ -159,10 +174,13 @@ class H(BaseHTTPRequestHandler):
 
     def send(self, code, body, ctype):
         self.send_response(code); self.send_header('Content-Type', ctype)
-        self.send_header('Cache-Control', 'no-store'); self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store'); self.send_header('X-Robots-Tag', 'noindex, nofollow')
+        self.send_header('Content-Length', str(len(body)))
         self.end_headers(); self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == '/robots.txt':
+            return self.send(200, b'User-agent: *\nDisallow: /\n', 'text/plain')
         if self.path == '/health':
             return self.send(200, b'ok', 'text/plain')
         pw = os.environ.get('LIVE_PASSWORD', '')
@@ -173,6 +191,14 @@ class H(BaseHTTPRequestHandler):
             with LOCK:
                 out = dict(S['feed'] or {}); out['errore_feed'] = S['feed_error']; out['errore_statico'] = S['static_error']
             return self.send(200, json.dumps(out, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+        if self.path.startswith('/api/mezzi.json'):
+            with LOCK:
+                out = dict(S['mezzi'] or {'errore': S['feed_error'] or S['static_error'] or 'in preparazione'})
+                if S['mezzi_error']:
+                    out['errore'] = S['mezzi_error']
+            return self.send(200, json.dumps(out, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+        if self.path in ('/mezzi', '/mezzi.html'):
+            return self.send(200, (HERE / 'mezzi.html').read_bytes(), 'text/html; charset=utf-8')
         if self.path in ('/', '/index.html'):
             return self.send(200, (HERE / 'index.html').read_bytes(), 'text/html; charset=utf-8')
         self.send(404, b'', 'text/plain')
