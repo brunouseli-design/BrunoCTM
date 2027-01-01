@@ -183,6 +183,13 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, b'User-agent: *\nDisallow: /\n', 'text/plain')
         if self.path == '/health':
             return self.send(200, b'ok', 'text/plain')
+        # Percorso segreto (variabile LIVE_PATH, mai nel codice): fuori da lì il sito non esiste (404, nessuna richiesta di password)
+        pre = '/' + os.environ.get('LIVE_PATH', '').strip('/')
+        if pre == '/' or not (self.path == pre or self.path.startswith(pre + '/')):
+            return self.send(404, b'', 'text/plain')
+        if self.path == pre:
+            self.send_response(301); self.send_header('Location', pre + '/'); self.end_headers(); return
+        self.path = self.path[len(pre):] or '/'
         pw = os.environ.get('LIVE_PASSWORD', '')
         want = 'Basic ' + base64.b64encode(('bruno:' + pw).encode()).decode()
         if not pw or not hmac.compare_digest(self.headers.get('Authorization', ''), want):

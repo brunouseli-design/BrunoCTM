@@ -15,11 +15,11 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:6px 4px;b
 <div class="k"><div><b id="mz">–</b>mezzi nel feed</div><div><b id="cp">–</b>corse in programma ora</div><div><b id="cv">–</b>completezza</div><div><b id="ef">–</b>età del feed</div></div>
 <table><thead><tr><th>Linea</th><th>Verso</th><th>Visti</th><th>In programma</th><th>Copertura</th></tr></thead><tbody id="tb"></tbody></table>
 <p class="m" id="nt"></p>
-<p class="m"><a href="/mezzi">Mezzi per linea</a></p>
+<p class="m"><a href="mezzi">Mezzi per linea</a></p>
 </main>
 <script>
 {const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-async function go(){try{const d=await (await fetch('/api/live.json',{cache:'no-store'})).json();
+async function go(){try{const d=await (await fetch('api/live.json',{cache:'no-store'})).json();
 $('mz').textContent=d.mezzi??'–';$('cp').textContent=d.corse_programmate_ora??'–';
 $('cv').textContent=d.completezza==null?'–':Math.round(d.completezza*100)+'%';$('ef').textContent=d.eta_feed_s==null?'–':d.eta_feed_s+' s';
 $('st').textContent='Aggiornato '+new Date().toLocaleTimeString('it-IT')+' · giorno di servizio '+(d.giorno_servizio||'–')+(d.errore_feed?' · errore feed: '+d.errore_feed:'')+(d.errore_statico?' · errore statico: '+d.errore_statico:'');

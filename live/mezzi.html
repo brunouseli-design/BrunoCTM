@@ -94,7 +94,7 @@ function render(){
  if(!shown){const e=document.createElement('div');e.className='empty';e.textContent=SNAP.linee.length?'Nessun mezzo corrisponde ai filtri scelti.':'Nessuna corsa in viaggio in questo momento.';box.append(e)}
 }
 async function load(){
- try{const r=await fetch('/api/mezzi.json',{cache:'no-store'});const s=await r.json();
+ try{const r=await fetch('api/mezzi.json',{cache:'no-store'});const s=await r.json();
   if(!s||!s.linee){setSrc('Dati non ancora pronti: '+(s&&s.errore||'in preparazione')+'. Riprovo tra 30 secondi.',true);return}
   SNAP=s;setup();setSrc(`Feed _v2 CTM · aggiornato alle ${new Date().toLocaleTimeString('it-IT')} · ${s.mezzi} mezzi`+(s.errore?' · '+s.errore:''),!!s.errore)}
  catch(e){setSrc('Aggiornamento non riuscito, resta la situazione precedente. Riprovo tra 30 secondi.',true)}
