@@ -97,6 +97,17 @@ def _colloca(t, stops, x, y, sec):
     return out
 
 
+def _attesa(t, stops, s):
+    """Punto in cui l'orario colloca la corsa all'istante s."""
+    ts = t['times']
+    for i in range(len(ts) - 1):
+        if ts[i] <= s <= ts[i + 1]:
+            u = 0 if ts[i + 1] == ts[i] else (s - ts[i]) / (ts[i + 1] - ts[i])
+            a, b = stops[t['stops'][i]], stops[t['stops'][i + 1]]
+            return a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])
+    a = stops[t['stops'][-1]]; return a[0], a[1]
+
+
 def _hm(s):
     s = int(s) % 86400; return f'{s // 3600:02d}:{s // 60 % 60:02d}'
 
@@ -120,13 +131,17 @@ def fotografia(vp_raw, tu_raw, st, now):
                 if d is not None:
                     ctm[e.trip_update.trip.trip_id] = int(d)
     trips, stops = st['trips'], st['stops']
-    rows, visti = [], set()
+    rows, visti, liberi = [], set(), []
     for e in f.entity:
         if not e.HasField('vehicle'):
             continue
         v = e.vehicle; tid = v.trip.trip_id
         cands = [k for k in st['by7'].get(tid[-7:], []) if off(trips[k]) is not None] if tid else []
         if len(cands) != 1:
+            lab = v.vehicle.label or v.vehicle.id
+            if lab:
+                liberi.append({'matr': lab, 'x': (v.position.longitude - LON0) * KX, 'y': (v.position.latitude - LAT0) * KY,
+                               'motivo': 'senza corsa nel feed' if not tid else 'corsa non presente nello statico'})
             continue
         k = cands[0]; t = trips[k]; visti.add(k)
         ts = v.timestamp or head
@@ -136,7 +151,7 @@ def fotografia(vp_raw, tu_raw, st, now):
         rows.append({'matr': lab or _hm(t['times'][0]), 'noid': not lab, 'id': v.vehicle.id, 'trip': k, 'linea': t['route'],
                      'dir': t['dir'], 'dest': t['head'] or stops[t['stops'][-1]][2], 'orig': stops[t['stops'][0]][2],
                      'part': _hm(t['times'][0]), 'age': int(head - ts), 'ctm': ctm.get(tid), 'x': round(x), 'y': round(y),
-                     'lung': int(t['cum'][-1]), **_colloca(t, stops, x, y, sec)})
+                     'lung': int(t['cum'][-1]), 'fine_min': int((sec - t['times'][-1]) // 60), **_colloca(t, stops, x, y, sec)})
     sec_oggi = now.timestamp() - mezzanotte
     ora_h = now.hour
     run, miss, prev = defaultdict(int), defaultdict(list), defaultdict(int)
@@ -150,8 +165,32 @@ def fotografia(vp_raw, tu_raw, st, now):
         if t['times'][0] <= s <= t['times'][-1]:
             run[t['route']] += 1
             if k not in visti and s - t['times'][0] >= 60:
+                a0 = stops[t['stops'][0]]
                 miss[t['route']].append({'part': _hm(t['times'][0]), 'dest': t['head'] or stops[t['stops'][-1]][2],
-                                         'min': int((s - t['times'][0]) // 60)})
+                                         'min': int((s - t['times'][0]) // 60), 'xy': _attesa(t, stops, s),
+                                         'cap': (a0[0], a0[1]), 'orig': a0[2]})
+    # mezzo probabilmente abbinato male: non abbinato, oppure su una corsa finita da oltre 5 minuti,
+    # entro 500 m dal punto in cui l'orario colloca la corsa senza mezzo
+    pool = liberi + [{'matr': m['matr'], 'x': m['x'], 'y': m['y'],
+                      'motivo': f"abbinato a una corsa della linea {m['linea']} finita da {m['fine_min']} min"}
+                     for m in rows if m['fine_min'] >= 5 and not m['noid']]
+    usati = set()
+    for r, lst in miss.items():
+        for x in sorted(lst, key=lambda x: -x['min']):
+            ex, ey = x.pop('xy'); cx, cy = x.pop('cap')
+            # partenza in ritardo: un mezzo della stessa linea è ancora vicino al capolinea di partenza
+            vic = min(((math.hypot(m['x'] - cx, m['y'] - cy), m) for m in rows
+                       if m['linea'] == r and m['matr'] not in usati and not m['noid']), key=lambda z: z[0], default=None)
+            if vic and vic[0] <= 400:
+                usati.add(vic[1]['matr'])
+                x['ritardo_partenza'] = {'matr': vic[1]['matr'], 'dist': int(vic[0]), 'sua_part': vic[1]['part'],
+                                         'successiva': vic[1]['part'] > x['part'] and vic[1].get('stato') != 'arrivato'}
+                continue
+            best = min(((math.hypot(c['x'] - ex, c['y'] - ey), c) for c in pool if c['matr'] not in usati),
+                       key=lambda z: z[0], default=None)
+            if best and best[0] <= 500:
+                usati.add(best[1]['matr'])
+                x['candidato'] = {'matr': best[1]['matr'], 'dist': int(best[0]), 'motivo': best[1]['motivo']}
     per = defaultdict(lambda: defaultdict(list))
     for m in rows:
         per[m['linea']][m['dir']].append(m)
@@ -171,4 +210,5 @@ def fotografia(vp_raw, tu_raw, st, now):
                       'misti': [], 'miss': sorted(miss[r], key=lambda x: -x['min'])})
     ora = datetime.fromtimestamp(head, now.tzinfo)
     return {'ts': head, 'ora': ora.strftime('%d/%m/%Y %H:%M'), 'mezzi': len(rows), 'linee': linee, 'source': 'ctm',
+            'non_abbinati': [{'matr': c['matr'], 'motivo': c['motivo']} for c in liberi],
             'fascia': f'{ora_h:02d}:00–{ora_h:02d}:59', 'prev_tot': sum(prev.values()), 'run_tot': sum(run.values())}

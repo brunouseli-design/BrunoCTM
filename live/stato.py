@@ -111,8 +111,19 @@ def eccezioni(snap):
     for l in snap['linee']:
         for x in l.get('miss', []):
             if x['min'] >= 10:
-                out.append({'tipo': 'senza_mezzo', 'grav': 2, 'linea': l['linea'],
-                            'testo': f"Corsa delle {x['part']} → {x['dest']} senza mezzo nel feed da {x['min']} min"})
+                c = x.get('candidato'); rp = x.get('ritardo_partenza')
+                if rp and rp['successiva']:
+                    out.append({'tipo': 'non_effettuata', 'grav': 2, 'linea': l['linea'],
+                                'testo': f"Corsa delle {x['part']} → {x['dest']} senza mezzo da {x['min']} min · al capolinea {x['orig']} c'è {rp['matr']}, già sulla corsa successiva delle {rp['sua_part']}: probabile corsa non effettuata o fatta senza AVM"})
+                elif rp:
+                    out.append({'tipo': 'partenza', 'grav': 1, 'linea': l['linea'],
+                                'testo': f"Corsa delle {x['part']} → {x['dest']} non ancora partita da {x['min']} min · probabile partenza in ritardo: {rp['matr']} è al capolinea {x['orig']} ({rp['dist']} m), arrivato con la corsa delle {rp['sua_part']}"})
+                elif c:
+                    out.append({'tipo': 'abbinamento', 'grav': 1, 'linea': l['linea'],
+                                'testo': f"Corsa delle {x['part']} → {x['dest']} senza mezzo da {x['min']} min · probabile abbinamento errato: {c['matr']} è a {c['dist']} m dal punto previsto, {c['motivo']}"})
+                else:
+                    out.append({'tipo': 'senza_mezzo', 'grav': 2, 'linea': l['linea'],
+                                'testo': f"Corsa delle {x['part']} → {x['dest']} senza mezzo nel feed da {x['min']} min, nessun mezzo vicino al punto previsto"})
         for d in l['dirs']:
             ms = [m for m in d['mezzi'] if m.get('prog') is not None and not m.get('stato')]
             for a, b in zip(ms, ms[1:]):
