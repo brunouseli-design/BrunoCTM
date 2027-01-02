@@ -224,5 +224,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
+    LOG.info('matrice di progetto: %s', 'trovata, versione ' + str((_CFG or {}).get('versione')) if _CFG else 'NON trovata, soglie predefinite')
     threading.Thread(target=loop, daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '10000'))), H).serve_forever()
