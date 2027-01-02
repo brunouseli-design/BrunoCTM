@@ -7,7 +7,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request,urlopen
 from zoneinfo import ZoneInfo
-TZ=ZoneInfo('Europe/Rome');FIRST=date(2026,11,8);LAST=date(2027,2,2);COLLECTION_END=datetime(2027,2,3,7,tzinfo=timezone.utc).timestamp();EXPIRY=datetime(2027,2,3,12,tzinfo=TZ).timestamp()
+import config_progetto as CFG
+TZ=ZoneInfo('Europe/Rome');FIRST=CFG.FIRST;LAST=CFG.LAST;COLLECTION_END=CFG.STOP_UTC;EXPIRY=CFG.EXPIRY
 HERE=Path(__file__).resolve().parent
 
 def read(p):

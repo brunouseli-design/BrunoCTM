@@ -6,9 +6,10 @@ from datetime import date,datetime,timedelta,timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from v2_archive import Archive
-TZ=ZoneInfo('Europe/Rome');FIRST=date(2026,11,8);LAST=date(2027,2,2)
+import config_progetto as CFG
+TZ=ZoneInfo('Europe/Rome');FIRST=CFG.FIRST;LAST=CFG.LAST
 # Absolute safety ceiling only when no static was acquired. It is not a GTFS end time.
-DEADLINE=datetime(2027,2,3,7,tzinfo=timezone.utc).timestamp()
+DEADLINE=CFG.STOP_UTC
 STOP=threading.Event();HEAVY=threading.Lock()
 def read(path):
  try:return json.loads(Path(path).read_text())
