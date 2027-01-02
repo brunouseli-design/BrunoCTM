@@ -7,6 +7,7 @@ import math
 from collections import defaultdict
 from datetime import datetime, timedelta
 
+from cfg import D, CFG_FONTE, CFG
 TRAZIONI = ('elettrico', 'filobus', 'idrogeno', 'diesel')
 
 
@@ -69,7 +70,7 @@ class Stato:
         vuoto = snap['mezzi'] == 0 and snap['run_tot'] > 0
         if vuoto:
             self.letture_vuote += 1
-        self._evento(vuoto or (eta_feed or 0) > 180, 'feed senza posizioni' if vuoto else 'feed non aggiornato', now)
+        self._evento(vuoto or (eta_feed or 0) > D.get('feed_vecchio_oltre_s', 180), 'feed senza posizioni' if vuoto else 'feed non aggiornato', now)
         ora = defaultdict(int)
         ts_now = now.timestamp()
         vivi = set()
@@ -110,7 +111,7 @@ def eccezioni(snap):
     out = []
     for l in snap['linee']:
         for x in l.get('miss', []):
-            if x['min'] >= 10:
+            if x['min'] >= D.get('senza_mezzo_dopo_min', 10):
                 c = x.get('candidato'); rp = x.get('ritardo_partenza')
                 if rp and rp['successiva']:
                     out.append({'tipo': 'non_effettuata', 'grav': 2, 'linea': l['linea'],
@@ -128,18 +129,18 @@ def eccezioni(snap):
             ms = [m for m in d['mezzi'] if m.get('prog') is not None and not m.get('stato')]
             for a, b in zip(ms, ms[1:]):
                 dist = abs(b['prog'] - a['prog']) * (a.get('lung') or 0)
-                if a.get('lung') and dist < 300:
+                if a.get('lung') and dist < D.get('accoppiati_sotto_m', 300):
                     out.append({'tipo': 'accoppiati', 'grav': 2, 'linea': l['linea'],
                                 'testo': f"{a['matr']} e {b['matr']} a circa {int(dist)} m l'uno dall'altro verso {d['a']}"})
             for m in d['mezzi']:
                 if m.get('stato') == 'fuori percorso':
                     out.append({'tipo': 'fuori', 'grav': 1, 'linea': l['linea'], 'testo': f"{m['matr']} fuori percorso (corsa delle {m['part']})"})
-                elif m.get('dev') is not None and m['dev'] > 600:
+                elif m.get('dev') is not None and m['dev'] > D.get('ritardo_eccezione_s', 600):
                     out.append({'tipo': 'ritardo', 'grav': 1, 'linea': l['linea'], 'testo': f"{m['matr']} in ritardo di {m['dev'] // 60} min verso {m['dest']}"})
-                if (m.get('fermo_s') or 0) >= 300 and not m.get('stato'):
+                if (m.get('fermo_s') or 0) >= D.get('fermo_dopo_s', 300) and not m.get('stato'):
                     out.append({'tipo': 'fermo', 'grav': 1, 'linea': l['linea'],
                                 'testo': f"{m['matr']} fermo da {m['fermo_s'] // 60} min tra {m.get('da', '?')} e {m.get('a', '?')}"})
-                if (m.get('age') or 0) > 180:
+                if (m.get('age') or 0) > D.get('posizione_vecchia_oltre_s', 180):
                     out.append({'tipo': 'vecchia', 'grav': 0, 'linea': l['linea'], 'testo': f"{m['matr']}: ultima posizione di {m['age'] // 60} min fa"})
     out.sort(key=lambda e: (-e['grav'], e['linea']))
     return out
@@ -155,4 +156,5 @@ def qualita(snap, eta_feed, st):
             'corse_con_mezzo': max(0, viste), 'completezza': round(viste / tot, 3) if tot else None,
             'scarto_gps_ctm_mediano_s': scarti[len(scarti) // 2] if scarti else None, 'n_confronti': len(scarti),
             'letture': st.letture, 'letture_vuote': st.letture_vuote,
-            'interruzioni': list(reversed(st.interruzioni)), 'dal': st.avvio.strftime('%d/%m %H:%M')}
+            'interruzioni': list(reversed(st.interruzioni)), 'dal': st.avvio.strftime('%d/%m %H:%M'),
+            'matrice': {'trovata': CFG_FONTE is not None, 'versione': (CFG or {}).get('versione'), 'periodo': (CFG or {}).get('periodo'), 'soglie': D, 'qualita': (CFG or {}).get('qualita')}}

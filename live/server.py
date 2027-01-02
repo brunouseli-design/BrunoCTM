@@ -22,7 +22,9 @@ BASE = 'https://flashnetctm.miz.it/download/gtfs/'
 VP = BASE + 'gtfs-rt-vehicle-positions_v2.pb'
 TU = BASE + 'gtfs-rt-trip-updates_v2.pb'
 STATIC = BASE + 'estrazione_gtfs.zip'
-POLL, STATIC_EVERY = 30, 4 * 3600
+from cfg import D as _D, CFG as _CFG
+POLL = _D.get('lettura_s', 30)
+STATIC_EVERY = ((_CFG or {}).get('raccolta', {}).get('statico_ogni_h', 4)) * 3600
 LOG = logging.getLogger('ctm-live')
 HERE = Path(__file__).parent
 LOCK = threading.Lock()

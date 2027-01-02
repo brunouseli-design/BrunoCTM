@@ -21,7 +21,10 @@ COLORI = {"1": "C20E1A", "10": "7B4889", "10S": "7B4889", "13": "834C2E", "15": 
           "U_EX": "7B4889"}
 LAT0, LON0 = 39.23, 9.11
 KX, KY = 111320 * math.cos(math.radians(LAT0)), 110540
-FUORI_M = 300
+from cfg import D
+FUORI_M = D.get('fuori_percorso_oltre_m', 300)
+RAGGIO_ABB = D.get('abbinamento_raggio_m', 500)
+RAGGIO_CAP = D.get('capolinea_raggio_m', 400)
 
 
 def _secs(t):
@@ -181,14 +184,14 @@ def fotografia(vp_raw, tu_raw, st, now):
             # partenza in ritardo: un mezzo della stessa linea è ancora vicino al capolinea di partenza
             vic = min(((math.hypot(m['x'] - cx, m['y'] - cy), m) for m in rows
                        if m['linea'] == r and m['matr'] not in usati and not m['noid']), key=lambda z: z[0], default=None)
-            if vic and vic[0] <= 400:
+            if vic and vic[0] <= RAGGIO_CAP:
                 usati.add(vic[1]['matr'])
                 x['ritardo_partenza'] = {'matr': vic[1]['matr'], 'dist': int(vic[0]), 'sua_part': vic[1]['part'],
                                          'successiva': vic[1]['part'] > x['part'] and vic[1].get('stato') != 'arrivato'}
                 continue
             best = min(((math.hypot(c['x'] - ex, c['y'] - ey), c) for c in pool if c['matr'] not in usati),
                        key=lambda z: z[0], default=None)
-            if best and best[0] <= 500:
+            if best and best[0] <= RAGGIO_ABB:
                 usati.add(best[1]['matr'])
                 x['candidato'] = {'matr': best[1]['matr'], 'dist': int(best[0]), 'motivo': best[1]['motivo']}
     per = defaultdict(lambda: defaultdict(list))

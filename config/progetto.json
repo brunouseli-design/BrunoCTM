@@ -1,0 +1,46 @@
+{
+  "_nota": "Matrice unica del progetto. Ogni servizio legge da qui: una variazione si fa solo in questo file. Dopo una modifica serve una nuova pubblicazione dei servizi interessati.",
+  "versione": "2027-01-02",
+  "periodo": {
+    "primo_giorno_servizio": "2026-11-08",
+    "ultimo_giorno_servizio": "2027-02-02",
+    "stop_sicurezza_utc": "2027-02-03T07:00:00+00:00",
+    "scadenza_supervisore_roma": "2027-02-03T12:00:00+01:00",
+    "inizio_archivio": "2026-11-07"
+  },
+  "raccolta": {
+    "campionamento_s": 30,
+    "statico_ogni_h": 4
+  },
+  "diretta": {
+    "lettura_s": 30,
+    "anticipo_oltre_s": 60,
+    "ritardo_oltre_s": 300,
+    "ritardo_eccezione_s": 600,
+    "senza_mezzo_dopo_min": 10,
+    "accoppiati_sotto_m": 300,
+    "fuori_percorso_oltre_m": 300,
+    "fermo_dopo_s": 300,
+    "posizione_vecchia_oltre_s": 180,
+    "abbinamento_raggio_m": 500,
+    "capolinea_raggio_m": 400,
+    "feed_vecchio_oltre_s": 180
+  },
+  "km": {
+    "corsa_conta_se_osservata_almeno": 0.5,
+    "scarto_tracciato_segnalato_oltre": 0.03
+  },
+  "trazione": {
+    "regola": "prefisso E elettrico, 7xx filobus, 9xx idrogeno, il resto diesel"
+  },
+  "qualita": {
+    "completezza_buona_da": 0.9,
+    "completezza_critica_sotto": 0.75,
+    "feed_buono_entro_s": 60
+  },
+  "render": {
+    "servizio_raccolta": "ctm-monitor",
+    "servizio_diretta": "servizio-live-q7m3",
+    "disco_gb": 40
+  }
+}
