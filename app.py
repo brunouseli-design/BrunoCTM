@@ -414,6 +414,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=='/health':
             self.send_response(200);self.end_headers();self.wfile.write(b'ok');return
+        if self.path.startswith('/export/'):
+            return self.export()
         password=os.environ.get('ACCESS_PASSWORD','')
         expected='Basic '+base64.b64encode(('ctm:'+password).encode()).decode()
         if not password or not hmac.compare_digest(self.headers.get('Authorization',''),expected):
@@ -442,6 +444,39 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.end_headers()
         with path.open('rb') as f:shutil.copyfileobj(f,self.wfile)
+
+    def export(self):
+        """Uscita di SOLA LETTURA dell'archivio (autorizzata da Bruno il 2/1/2027).
+        Token separato in EXPORT_TOKEN; senza token configurato l'uscita non esiste (404).
+        /export/list?dir=<percorso relativo>  elenco di una cartella
+        /export/file?path=<percorso relativo> contenuto di un file
+        Nessuna scrittura: solo apertura in lettura di file dentro DATA_DIR."""
+        from urllib.parse import urlsplit, parse_qs
+        token=os.environ.get('EXPORT_TOKEN','')
+        if len(token)<24:
+            self.send_response(404);self.end_headers();return
+        if not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+token):
+            self.send_response(404);self.end_headers();return
+        u=urlsplit(self.path);q=parse_qs(u.query)
+        rel=(q.get('dir') or q.get('path') or [''])[0]
+        base=ROOT.resolve();target=(base/rel).resolve()
+        if target!=base and base not in target.parents:
+            self.send_response(404);self.end_headers();return
+        if u.path=='/export/list' and target.is_dir():
+            items=[]
+            for c in sorted(target.iterdir())[:20000]:
+                try:st=c.stat()
+                except OSError:continue
+                items.append({'name':c.name,'dir':c.is_dir(),'size':st.st_size if c.is_file() else None,'mtime':int(st.st_mtime)})
+            body=json.dumps({'dir':rel,'items':items},separators=(',',':')).encode()
+            self.send_response(200);self.send_header('Content-Type','application/json')
+            self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body);return
+        if u.path=='/export/file' and target.is_file():
+            self.send_response(200);self.send_header('Content-Type','application/octet-stream')
+            self.send_header('Content-Length',str(target.stat().st_size));self.send_header('Cache-Control','no-store');self.end_headers()
+            with target.open('rb') as f:shutil.copyfileobj(f,self.wfile)
+            return
+        self.send_response(404);self.end_headers()
 
 
 if __name__=='__main__':
