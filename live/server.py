@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from google.transit import gtfs_realtime_pb2 as pb
 
 import mezzi
+import stato as stato_mod
 
 TZ = ZoneInfo('Europe/Rome')
 BASE = 'https://flashnetctm.miz.it/download/gtfs/'
@@ -26,7 +27,8 @@ LOG = logging.getLogger('ctm-live')
 HERE = Path(__file__).parent
 LOCK = threading.Lock()
 S = {'static': None, 'static_at': 0, 'static_error': None,
-     'feed': None, 'feed_at': 0, 'feed_error': None, 'mz_static': None, 'mezzi': None, 'mezzi_error': None}
+     'feed': None, 'feed_at': 0, 'feed_error': None, 'mz_static': None, 'mezzi': None, 'mezzi_error': None, 'extra': None}
+ST = stato_mod.Stato(TZ)
 
 
 def get(url, limit):
@@ -158,12 +160,15 @@ def loop():
                     tu = get(TU, 20 * 1024 * 1024)
                 except Exception:
                     tu = None
-                snap = mezzi.fotografia(raw, tu, S['mz_static'], datetime.now(TZ))
+                now = datetime.now(TZ)
+                snap = mezzi.fotografia(raw, tu, S['mz_static'], now)
+                extra = ST.aggiorna(snap, out.get('eta_feed_s'), now)
                 with LOCK:
-                    S['mezzi'], S['mezzi_error'] = snap, (None if tu else 'ritardi CTM non disponibili')
+                    S['mezzi'], S['mezzi_error'], S['extra'] = snap, (None if tu else 'ritardi CTM non disponibili'), extra
         except Exception as e:
             with LOCK:
                 S['feed_error'] = type(e).__name__
+            ST.errore_lettura(datetime.now(TZ), 'lettura non riuscita')
             LOG.warning('LIVE_FEED_ERROR %s', type(e).__name__)
         time.sleep(POLL)
 
@@ -204,9 +209,13 @@ class H(BaseHTTPRequestHandler):
                 if S['mezzi_error']:
                     out['errore'] = S['mezzi_error']
             return self.send(200, json.dumps(out, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
-        if self.path in ('/mezzi', '/mezzi.html'):
-            return self.send(200, (HERE / 'mezzi.html').read_bytes(), 'text/html; charset=utf-8')
-        if self.path in ('/', '/index.html'):
+        if self.path.startswith('/api/stato.json'):
+            with LOCK:
+                out = dict(S['extra'] or {'errore': 'in preparazione'})
+            return self.send(200, json.dumps(out, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
+        if self.path in ('/', '/index.html', '/mezzi', '/mezzi.html'):
+            return self.send(200, (HERE / 'app.html').read_bytes(), 'text/html; charset=utf-8')
+        if self.path == '/tecnico':
             return self.send(200, (HERE / 'index.html').read_bytes(), 'text/html; charset=utf-8')
         self.send(404, b'', 'text/plain')
 

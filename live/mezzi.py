@@ -135,7 +135,8 @@ def fotografia(vp_raw, tu_raw, st, now):
         lab = v.vehicle.label or v.vehicle.id
         rows.append({'matr': lab or _hm(t['times'][0]), 'noid': not lab, 'id': v.vehicle.id, 'trip': k, 'linea': t['route'],
                      'dir': t['dir'], 'dest': t['head'] or stops[t['stops'][-1]][2], 'orig': stops[t['stops'][0]][2],
-                     'part': _hm(t['times'][0]), 'age': int(head - ts), 'ctm': ctm.get(tid), **_colloca(t, stops, x, y, sec)})
+                     'part': _hm(t['times'][0]), 'age': int(head - ts), 'ctm': ctm.get(tid), 'x': round(x), 'y': round(y),
+                     'lung': int(t['cum'][-1]), **_colloca(t, stops, x, y, sec)})
     sec_oggi = now.timestamp() - mezzanotte
     ora_h = now.hour
     run, miss, prev = defaultdict(int), defaultdict(list), defaultdict(int)

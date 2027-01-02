@@ -1,0 +1,167 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Servizio in diretta</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap"><style>
+:root{--bg:#f2f4f3;--surface:#fff;--fg:#18201c;--muted:#5d6963;--line:#d6dcd8;--track:#c9d1cc;--early:#d9800f;--ok:#2c8a4b;--late:#c8392b;--none:#8b9590;--chip-fg:#fff;
+--display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;--body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#121714;--surface:#1a211d;--fg:#e6ebe8;--muted:#9aa69f;--line:#2c3530;--track:#3a4540;--early:#e8962e;--ok:#45a865;--late:#e0594a;--none:#6f7a74;--chip-fg:#10140f;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--body)}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 40px;display:grid;gap:18px}.wrap>*{min-width:0}
+header{display:grid;gap:6px}h1{font:700 30px/1.05 var(--display);margin:0}.sub{color:var(--muted);font-size:14px}
+.sum{display:flex;flex-wrap:wrap;gap:8px}.sum button{font:inherit;display:flex;align-items:baseline;gap:8px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+.sum button b{font:600 18px/1 var(--mono);font-variant-numeric:tabular-nums}.sum button[aria-pressed="true"]{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+.sum .early b{color:var(--early)}.sum .ok b{color:var(--ok)}.sum .late b{color:var(--late)}.sum .none b{color:var(--none)}.sum .prog{cursor:default}
+.tools{display:flex;flex-wrap:wrap;gap:8px}.tools select,.tools input{font:inherit;font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);min-width:0}.tools input{flex:1 1 200px}
+.src{font-size:13px;color:var(--muted)}.src.err{color:var(--late)}
+.lines{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.ln{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px 10px;display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ln-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.badge{font:700 18px/1 var(--display);padding:5px 9px;border-radius:6px;min-width:2.6rem;text-align:center}
+.ln-h .n{font-size:14px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}.ln-h .n b{font:600 16px/1 var(--mono)}.ln-h .n .k{color:var(--muted);font-size:13px}
+.gap{font:600 12px/1 var(--mono);padding:3px 6px;border-radius:4px;border:1px solid currentColor}.gap.minus{color:var(--late)}.gap.plus{color:var(--early)}.gap.zero{color:var(--ok)}
+.miss{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.miss .mc{font-family:var(--mono);color:var(--fg);padding:2px 6px;border-radius:4px;border:1px dashed var(--line)}
+.miss .mc.old{border:1px solid var(--late);color:var(--late)}.miss i{font-style:normal;color:var(--muted);font-family:var(--body)}
+.none-in{color:var(--muted);font-size:13px;padding:4px 0 2px}.dir{display:grid;gap:4px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ends{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted)}.ends span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ends .to{text-align:right;font-weight:600;color:var(--fg)}.ends .to::before{content:"→ ";color:var(--muted);font-weight:400}
+.track{position:relative;margin:0 22px}.rail{position:absolute;left:0;right:0;height:4px;border-radius:2px;background:var(--track)}
+.rail::before,.rail::after{content:"";position:absolute;top:-4px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:3px solid var(--track)}.rail::before{left:-6px}.rail::after{right:-6px}
+.bus{position:absolute;font:600 12px/1 var(--mono);padding:4px 6px;border-radius:5px;color:var(--chip-fg);border:0;cursor:pointer;white-space:nowrap}
+.bus.early{background:var(--early)}.bus.ok{background:var(--ok)}.bus.late{background:var(--late)}.bus.none{background:var(--none)}.bus.dim{opacity:.18}.bus.hit{outline:2px solid var(--fg);outline-offset:2px}
+.bus:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.info{font-size:13px;color:var(--muted);min-height:1.4em}.info b{color:var(--fg);font-weight:600}.info .v{font-family:var(--mono)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.note{font-size:12px;color:var(--muted);max-width:80ch}.empty{color:var(--muted);padding:20px 0}
+@media (max-width:520px){h1{font-size:25px}.track{margin:0 14px}}
+
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:10px}
+.top a{font:600 15px var(--body);color:var(--fg);text-decoration:none;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.top h1{font:700 22px/1.1 var(--display);margin:0;flex:1}
+.app{max-width:1100px;margin:0 auto;padding:16px 16px 40px}.view{display:none;gap:16px}.view.on{display:grid}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{display:grid;gap:6px;padding:16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);text-decoration:none;min-height:116px}
+.tile b{font:700 30px/1 var(--mono)}.tile span{font:600 17px/1.2 var(--display)}.tile small{color:var(--muted);font-size:13px}
+.tile.alert{border-color:var(--late);box-shadow:inset 4px 0 0 var(--late)}.tile.soon{opacity:.55}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:15px}
+.kv b{font:600 16px var(--mono);text-align:right}
+.ev{display:grid;gap:8px}.ev div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.ev div.g2{border-left:4px solid var(--late)}.ev div.g1{border-left:4px solid var(--early)}.ev div.g0{border-left:4px solid var(--none)}
+.ev .bl{display:inline-block;font:700 13px var(--display);padding:2px 6px;border-radius:4px;background:var(--fg);color:var(--bg);margin-right:6px}
+.tr{display:grid;gap:10px}.trow{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:6px}
+.trow h3{margin:0;font:700 18px var(--display)}.trow .bar{height:10px;background:var(--track);border-radius:5px;overflow:hidden}.trow .bar i{display:block;height:10px;background:var(--ok)}
+.trow .nums{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--muted)}.trow .nums b{color:var(--fg);font-family:var(--mono)}
+h2{font:700 22px/1.1 var(--display);margin:0}
+</style></head><body><div class="top"><a href="#home" id="back" aria-label="Home">‹</a><h1 id="ttl">CTM · servizio in diretta</h1></div><main class="app">
+<section class="view" id="v-home">
+<div class="sub" id="h-st">Caricamento…</div>
+<div class="tiles">
+<a class="tile" id="t-ecc" href="#eccezioni"><b id="h-ecc">–</b><span>Eccezioni</span><small>Cosa richiede attenzione ora</small></a>
+<a class="tile" href="#linee"><b id="h-mz">–</b><span>Mezzi per linea</span><small>In linea ora, anticipo e ritardo</small></a>
+<a class="tile" href="#flotta"><b id="h-fl">–</b><span>Utilizzo flotta</span><small>Per trazione, oggi</small></a>
+<a class="tile" href="#qualita"><b id="h-q">–</b><span>Qualità del feed</span><small>Completezza e interruzioni</small></a>
+<a class="tile soon" href="#home"><b>·</b><span>Frequenza reale</span><small>Prossimo blocco</small></a>
+<a class="tile soon" href="#home"><b>·</b><span>Mappa dei mezzi</span><small>Prossimo blocco</small></a>
+<a class="tile soon" href="#home"><b>·</b><span>Flotta dal 7 novembre</span><small>Progressivo km per matricola · da decidere</small></a>
+</div>
+<div class="note">Dati in diretta dal feed GTFS-RT _v2 CTM e dallo statico del giorno, aggiornati ogni 30 secondi. Stime da posizioni GPS, non verificate.</div>
+</section>
+<section class="view" id="v-eccezioni"><div class="sub" id="e-st"></div><div class="ev" id="e-list"></div>
+<div class="note">Regole: corsa in orario senza mezzo da 10 minuti o più; due mezzi dello stesso verso a meno di 300 m lungo il percorso; mezzo fuori percorso (oltre 300 m dalle fermate della corsa); ritardo oltre 10 minuti; mezzo fermo nello stesso punto da 5 minuti o più durante la corsa; posizione più vecchia di 3 minuti.</div></section>
+<section class="view" id="v-flotta"><div class="sub" id="f-st"></div><div class="tr" id="f-list"></div>
+<div class="note">Trazione dalla matricola, con la convenzione CTM: prefisso E elettrico, 7xx filobus, 9xx idrogeno, le altre diesel. «In linea ora» conta i mezzi nel feed abbinati a una corsa; «matricole oggi» e «corse oggi» sono cumulati dall'ora indicata (inizio del giorno di servizio alle 04, oppure riavvio del servizio se successivo). I km per matricola e il progressivo dal 7 novembre arrivano in un blocco successivo, con le lunghezze dei percorsi misurati.</div></section>
+<section class="view" id="v-qualita"><div class="sub" id="q-st"></div><div class="kv" id="q-kv"></div><h2>Interruzioni registrate</h2><div class="ev" id="q-int"></div>
+<div class="note">Completezza: corse in viaggio da orario che hanno un mezzo nel feed. Scarto GPS–CTM: differenza mediana tra lo scostamento calcolato dalla posizione e il ritardo dichiarato dal sistema CTM per la stessa corsa. Interruzione: feed senza posizioni mentre l'orario prevede corse in viaggio, oppure feed non aggiornato da oltre 3 minuti. Registro dall'avvio del servizio indicato.</div></section>
+
+<section class="view" id="v-linee">
+<div class="sub" id="sub">Caricamento…</div>
+<div class="sum" id="sum"></div>
+<div class="tools"><select id="fl" aria-label="Linea"><option value="">Tutte le linee</option></select>
+<input id="q" type="search" placeholder="Cerca matricola (es. E600)" aria-label="Cerca matricola"></div>
+<div class="src" id="src" role="status"></div>
+<div class="legend"><span><i style="background:var(--early)"></i>In anticipo (oltre 1 min)</span><span><i style="background:var(--ok)"></i>In orario</span><span><i style="background:var(--late)"></i>In ritardo (oltre 5 min)</span><span><i style="background:var(--none)"></i>Al capolinea o non calcolabile</span></div>
+<div class="lines" id="lines"></div>
+<div class="note">In diretta dal feed GTFS-RT _v2 ufficiale CTM (posizioni con matricola) e dallo statico GTFS del giorno, aggiornati ogni 30 secondi. Ogni barra va dal capolinea di partenza a quello di arrivo; il mezzo è collocato in proporzione al percorso tra le fermate della corsa. Lo scostamento è calcolato dalla posizione GPS rispetto all'orario programmato; accanto c'è il ritardo dichiarato dal sistema CTM per la fermata successiva (trip-updates _v2). «In viaggio da orario» sono le corse che lo statico prevede in viaggio in questo istante; «partenze in fascia» le corse della linea che partono nell'ora corrente. Sotto ogni linea le corse che dovrebbero essere in viaggio ma non hanno un mezzo nel feed: in rosso quelle partite da oltre 10 minuti. Corsa abbinata allo statico con le ultime 7 cifre del codice. Dati stimati, non verificati.</div>
+</section></main><script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=s=>{const a=Math.abs(s),m=Math.floor(a/60),r=a%60;return (s<0?'−':'+')+m+'′'+String(r).padStart(2,'0')+'″'};
+const cls=m=>m.dev==null?'none':m.dev<-60?'early':m.dev>300?'late':'ok';
+let SNAP=null,filt='',all=[];
+const setSrc=(t,err)=>{$('src').textContent=t;$('src').className='src'+(err?' err':'')};
+function setup(){
+ all=[];SNAP.linee.forEach(l=>l.dirs.forEach(d=>d.mezzi.forEach(m=>{m.c=cls(m);all.push(m)})));
+ const cnt=c=>all.filter(m=>m.c===c).length;
+ $('sub').textContent=`Situazione delle ${SNAP.ora.slice(11)} del ${SNAP.ora.slice(0,10)} · fascia ${SNAP.fascia}`;
+ const sum=$('sum');sum.replaceChildren();
+ [[SNAP.prev_tot,'Partenze in fascia '+SNAP.fascia],[SNAP.run_tot,'In viaggio da orario']].forEach(([n,t])=>{const b=document.createElement('button');b.className='prog';b.disabled=true;b.style.opacity=1;b.innerHTML=`<b>${esc(n)}</b><span>${esc(t)}</span>`;sum.append(b)});
+ [['','In linea',all.length],['early','In anticipo',cnt('early')],['ok','In orario',cnt('ok')],['late','In ritardo',cnt('late')],['none','Capolinea / n.c.',cnt('none')]].forEach(([c,label,n])=>{
+  const b=document.createElement('button');b.className=c;b.setAttribute('aria-pressed',String(c===filt));b.innerHTML=`<b>${n}</b><span>${label}</span>`;
+  b.addEventListener('click',()=>{filt=c;sum.querySelectorAll('button:not(.prog)').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));render()});sum.append(b)});
+ const fl=$('fl'),keep=fl.value;fl.length=1;SNAP.linee.forEach(l=>fl.add(new Option('Linea '+l.linea,l.linea)));fl.value=SNAP.linee.some(l=>l.linea===keep)?keep:'';
+ render();
+}
+function describe(m,line){
+ const p=[];const st=m.dev!=null?`<b style="color:var(--${m.c})" class="v">${fmt(m.dev)}</b> ${m.c==='early'?'in anticipo':m.c==='late'?'in ritardo':'in orario'}`:`<b>${m.stato==='capolinea'?'In sosta al capolinea':m.stato==='arrivato'?'Arrivato al capolinea':'Posizione fuori percorso'}</b>`;
+ p.push(`<b class="v">${m.noid?'Corsa delle '+esc(m.part):esc(m.matr)}</b> · linea ${esc(line)} → ${esc(m.dest)} · ${st}`);
+ if(m.da)p.push(`tra ${esc(m.da)} e ${esc(m.a)}`);if(!m.noid)p.push(`partenza ${esc(m.part)}`);
+ if(m.ctm!=null)p.push(`ritardo dichiarato CTM <span class="v">${fmt(m.ctm)}</span>`);if(m.age>120)p.push(`posizione di ${Math.round(m.age/60)} min prima`);
+ return p.join(' · ');
+}
+function render(){
+ const fl=$('fl').value,q=$('q').value.trim().toLowerCase(),box=$('lines');box.replaceChildren();let shown=0;
+ SNAP.linee.forEach(l=>{
+  if(fl&&l.linea!==fl)return;const ms=l.dirs.flatMap(d=>d.mezzi);
+  const match=m=>(!filt||m.c===filt)&&(!q||String(m.matr).toLowerCase().includes(q)||String(m.id).includes(q));
+  if(ms.length?!ms.some(match):(filt||q))return;shown++;
+  const card=document.createElement('section');card.className='ln';const h=document.createElement('div');h.className='ln-h';
+  const bd=document.createElement('span');bd.className='badge';bd.textContent=l.linea;bd.style.background='#'+l.colore;bd.style.color='#'+l.testo;
+  const n=document.createElement('span');n.className='n';const d0=ms.length-(l.run||0);
+  n.innerHTML=`<span><span class="k">in linea</span> <b>${ms.length}</b></span><span><span class="k">in viaggio da orario</span> <b>${l.run||0}</b></span>`+(l.run||ms.length?`<span class="gap ${d0<0?'minus':d0>0?'plus':'zero'}">${d0>0?'+':d0<0?'−':'±'}${Math.abs(d0)}</span>`:'')+`<span><span class="k">partenze in fascia</span> <b>${l.prev}</b></span>`;
+  h.append(bd,n);card.append(h);
+  const info=document.createElement('div');info.className='info';info.textContent='Tocca una matricola per i dettagli.';
+  l.dirs.forEach(d=>{
+   const dir=document.createElement('div');dir.className='dir';const ends=document.createElement('div');ends.className='ends';
+   const a=document.createElement('span');a.textContent=d.da;const b=document.createElement('span');b.className='to';b.textContent=d.a;ends.append(a,b);
+   const tr=document.createElement('div');tr.className='track';const lanes=[],W=58/Math.max(200,Math.min(1100,window.innerWidth)-110)*100;
+   const placed=d.mezzi.map(m=>{const p=m.prog==null?(m.stato==='arrivato'?1:0):m.prog;let lane=0;while((lanes[lane]??-1e9)>p*100-W)lane++;lanes[lane]=p*100;return{m,p,lane}});
+   const nl=Math.max(1,lanes.length);tr.style.height=(nl*26+12)+'px';const rail=document.createElement('div');rail.className='rail';rail.style.top=(nl*26+2)+'px';tr.append(rail);
+   placed.forEach(({m,p,lane})=>{const bu=document.createElement('button');bu.className='bus '+m.c+(match(m)?'':' dim')+(q&&match(m)?' hit':'');
+    bu.textContent=m.matr;bu.style.left=(p*100)+'%';bu.style.transform=`translateX(-${p*100}%)`;bu.style.top=((nl-1-lane)*26)+'px';
+    bu.setAttribute('aria-label',`Mezzo ${m.matr}, ${m.dev!=null?fmt(m.dev):m.stato}`);bu.addEventListener('click',()=>{info.innerHTML=describe(m,l.linea)});tr.append(bu)});
+   dir.append(ends,tr);card.append(dir)});
+  if(l.miss&&l.miss.length){const mm=document.createElement('div');mm.className='miss';mm.innerHTML='<span class="k">Corse in orario senza mezzo nel feed:</span> '+l.miss.map(x=>`<span class="mc${x.min>=10?' old':''}">${esc(x.part)} → ${esc(x.dest)}${x.min>=1?` <i>da ${x.min} min</i>`:''}</span>`).join(' ');card.append(mm)}
+  if(!ms.length){const e=document.createElement('div');e.className='none-in';e.textContent='Nessun mezzo in linea in questo momento.';card.append(e)}else card.append(info);
+  box.append(card)});
+ if(!shown){const e=document.createElement('div');e.className='empty';e.textContent=SNAP.linee.length?'Nessun mezzo corrisponde ai filtri scelti.':'Nessuna corsa in viaggio in questo momento.';box.append(e)}
+}
+async function load(){
+ try{const r=await fetch('api/mezzi.json',{cache:'no-store'});const s=await r.json();
+  if(!s||!s.linee){setSrc('Dati non ancora pronti: '+(s&&s.errore||'in preparazione')+'. Riprovo tra 30 secondi.',true);return}
+  SNAP=s;setup();setSrc(`Feed _v2 CTM · aggiornato alle ${new Date().toLocaleTimeString('it-IT')} · ${s.mezzi} mezzi`+(s.errore?' · '+s.errore:''),!!s.errore)}
+ catch(e){setSrc('Aggiornamento non riuscito, resta la situazione precedente. Riprovo tra 30 secondi.',true)}
+}
+$('fl').addEventListener('change',()=>SNAP&&render());$('q').addEventListener('input',()=>SNAP&&render());
+let rt;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>SNAP&&render(),150)});
+
+
+const T={elettrico:'Elettrici',filobus:'Filobus',idrogeno:'Idrogeno',diesel:'Diesel'};
+let X=null;const TITLES={home:'CTM · servizio in diretta',eccezioni:'Eccezioni',linee:'Mezzi per linea',flotta:'Utilizzo flotta',qualita:'Qualità del feed'};
+function route(){const v=(location.hash||(location.pathname.endsWith('/mezzi')?'#linee':'#home')).slice(1);const k=TITLES[v]?v:'home';
+ document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+k));$('ttl').textContent=TITLES[k];$('back').style.visibility=k==='home'?'hidden':'visible';window.scrollTo(0,0)}
+addEventListener('hashchange',route);
+function paint(){
+ if(!X||!X.flotta)return;const f=X.flotta,q=X.qualita,e=X.eccezioni;
+ const tot=Object.values(f.ora).reduce((a,b)=>a+b,0);
+ $('h-ecc').textContent=e.length;$('t-ecc').classList.toggle('alert',e.some(x=>x.grav===2));
+ $('h-mz').textContent=SNAP?SNAP.mezzi:'–';$('h-fl').textContent=tot;$('h-q').textContent=q.completezza==null?'–':Math.round(q.completezza*100)+'%';
+ const ora=SNAP?SNAP.ora.slice(11):'';$('h-st').textContent=`Aggiornato alle ${ora}`+(q.eta_feed_s!=null?` · feed di ${q.eta_feed_s} s fa`:'');
+ $('e-st').textContent=e.length?`${e.length} segnalazioni alle ${ora}`:`Nessuna eccezione alle ${ora}`;
+ $('e-list').innerHTML=e.map(x=>`<div class="g${x.grav}"><span class="bl">${esc(x.linea)}</span>${esc(x.testo)}</div>`).join('');
+ $('f-st').textContent=`In linea ora: ${tot} mezzi · cumulati dalle ${f.dal}`;
+ const mx=Math.max(1,...Object.values(f.ora));
+ $('f-list').innerHTML=Object.keys(T).map(t=>`<div class="trow"><h3>${T[t]}</h3><div class="bar"><i style="width:${100*f.ora[t]/mx}%"></i></div><div class="nums"><span>in linea ora <b>${f.ora[t]}</b></span><span>picco oggi <b>${f.picco[t]}</b>${f.picco_ora[t]?' alle '+esc(f.picco_ora[t]):''}</span><span>matricole oggi <b>${f.matricole_oggi[t]}</b></span><span>corse oggi <b>${f.corse_oggi[t]}</b></span></div></div>`).join('');
+ $('q-st').textContent=`Registro dalle ${q.dal}`;
+ const rows=[['Età del feed',q.eta_feed_s==null?'—':q.eta_feed_s+' s'],['Mezzi nel feed',q.mezzi],['Corse in viaggio da orario',q.corse_in_viaggio],['Corse con mezzo nel feed',q.corse_con_mezzo],['Completezza',q.completezza==null?'—':Math.round(q.completezza*100)+'%'],['Scarto GPS–CTM mediano',q.scarto_gps_ctm_mediano_s==null?'—':q.scarto_gps_ctm_mediano_s+' s ('+q.n_confronti+' corse)'],['Letture del feed',q.letture],['Letture senza posizioni',q.letture_vuote]];
+ $('q-kv').innerHTML=rows.map(([k,v])=>`<span>${esc(k)}</span><b>${esc(v)}</b>`).join('');
+ $('q-int').innerHTML=q.interruzioni.length?q.interruzioni.map(x=>`<div class="g${x.fine?1:2}">${esc(x.motivo)}: dalle ${esc(x.inizio)} ${x.fine?'alle '+esc(x.fine):'· in corso'}</div>`).join(''):'<div class="g0">Nessuna interruzione dal riavvio.</div>';
+}
+async function loadAll(){await load();try{X=await (await fetch('api/stato.json',{cache:'no-store'})).json()}catch(e){}paint()}
+route();loadAll();setInterval(loadAll,30000);
+}
+</script></body></html>
